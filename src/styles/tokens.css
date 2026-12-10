@@ -1,0 +1,61 @@
+/* ==========================================================================
+   DESIGN TOKENS — FLAT / SOLID / EDITORIAL SPORTS BROADCAST
+   ========================================================================== */
+
+:root {
+  /* Colour Tokens */
+  --bg: #0B0B0C;
+  --surface: #141416;
+  --surface-2: #1C1C1F;
+  --border: #2A2A2E;
+  --text: #F2F2EE;
+  --muted: #8A8A90;
+  --accent: #C6FF3D;
+  --accent-ink: #0B0B0C;
+  --danger: #FF4D4D;
+  --warning: #FFB020;
+  --info: #5BA8FF;
+  --paper: #F2F2EE;
+  --paper-ink: #0B0B0C;
+  --backdrop: rgba(11, 11, 12, 0.7);
+  --shadow-hard: 4px 4px 0 #000000;
+
+  /* Typography Families (injected via next/font on <html>) */
+  --font-display: var(--next-font-display), sans-serif;
+  --font-sans: var(--next-font-sans), sans-serif;
+  --font-mono: var(--next-font-mono), monospace;
+
+  /* Fluid Type Scale */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: clamp(18px, 1.2vw + 14px, 22px);
+  --text-xl: clamp(24px, 2vw + 16px, 32px);
+  --text-2xl: clamp(32px, 4vw + 12px, 56px);
+  --text-hero: clamp(56px, 11vw, 160px);
+
+  /* Spacing (4px base grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+  --space-24: 96px;
+
+  /* Layout & Shape */
+  --container-public: 1200px;
+  --section-py-mobile: 56px;
+  --section-py-desktop: 96px;
+  --radius-sm: 2px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-panel: 300ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
