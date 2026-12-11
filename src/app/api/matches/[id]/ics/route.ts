@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 
 function toIcsUtc(iso: string): string {
   const d = new Date(iso);
@@ -11,7 +11,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
   const match = store.matches.find((m) => m.id === id);
   if (!match || !match.scheduled_at) {
     return NextResponse.json({ error: "Match schedule not found." }, { status: 404 });

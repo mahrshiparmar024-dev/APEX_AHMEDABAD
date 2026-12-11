@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import { GitBranch, List } from "lucide-react";
 import {
   BracketBoard,
@@ -265,9 +266,12 @@ export function BracketClient({
                       key={proof.id}
                       className="border border-[var(--border)] bg-[var(--bg)] p-2 rounded-[var(--radius-sm)]"
                     >
-                      <img
+                      <Image
                         src={proof.image_url}
                         alt={`Proof for ${drawerMatch.match_code}`}
+                        width={800}
+                        height={500}
+                        unoptimized
                         className="w-full max-h-60 object-contain"
                       />
                       {proof.notes && (

@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readLocalStore } from "@/lib/data/store";
 import { checkTeamAvailability } from "@/lib/registration/validation";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { Team } from "@/types/database";
 
 export async function GET(request: NextRequest) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
   const { searchParams } = request.nextUrl;
   const name = searchParams.get("name") ?? "";
   const collegeId = searchParams.get("collegeId") ?? "";

@@ -24,11 +24,13 @@ export interface LiveTournamentSnapshot {
 
 export function useLiveTournamentData(initial: LiveTournamentSnapshot) {
   const [data, setData] = useState<LiveTournamentSnapshot>(initial);
+  const [prevInitial, setPrevInitial] = useState<LiveTournamentSnapshot>(initial);
   const [liveConnected, setLiveConnected] = useState(false);
 
-  useEffect(() => {
+  if (initial !== prevInitial) {
+    setPrevInitial(initial);
     setData(initial);
-  }, [initial]);
+  }
 
   useEffect(() => {
     let active = true;
@@ -79,7 +81,9 @@ export function useLiveTournamentData(initial: LiveTournamentSnapshot) {
     }
 
     // Local fallback polling mode
-    setLiveConnected(true);
+    queueMicrotask(() => {
+      if (active) setLiveConnected(true);
+    });
     const intervalId = setInterval(refresh, 8000);
     return () => {
       active = false;

@@ -105,6 +105,14 @@ export interface Profile {
   created_at: string;
 }
 
+export interface EmailVerificationChallenge {
+  email: string;
+  code_hash: string;
+  expires_at: string;
+  attempts: number;
+  created_at: string;
+}
+
 export interface Game {
   id: string;
   slug: string;
@@ -237,6 +245,7 @@ export interface RoomCredential {
   release_at: string;
   created_by: string | null;
   updated_at: string;
+  credentials_email_sent_at?: string | null;
 }
 
 export interface Announcement {

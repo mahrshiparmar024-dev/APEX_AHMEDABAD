@@ -238,7 +238,7 @@ export function AnnouncementsManagerClient({
                       </span>
                     )}
                     <span className="font-mono-tabular text-[12px] text-[var(--muted)] uppercase">
-                      SCOPE: {a.scope} // {formatIstDateTime(a.created_at)}
+                      SCOPE: {a.scope} {"//"} {formatIstDateTime(a.created_at)}
                     </span>
                   </div>
                   <button

@@ -7,7 +7,13 @@ import {
   validateRosterForGame,
   type PlayerInput,
 } from "@/lib/registration/validation";
-import { checkRateLimit } from "@/lib/security/rateLimit";
+import { checkRateLimitAsync } from "@/lib/security/rateLimit";
+import { getClientAddress } from "@/lib/security/request";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import type { Player, Team } from "@/types/database";
 
 interface DraftBody {
@@ -22,7 +28,131 @@ interface DraftBody {
   submitFinal?: boolean;
 }
 
+function isOwnedPlayerDocument(url: string | null | undefined, profileId: string): boolean {
+  return !url || url.startsWith(`/api/uploads/player-ids/${profileId}/`);
+}
+
+async function getSupabaseRegistration(request: NextRequest) {
+  const profile = await getCurrentProfile();
+  if (!profile) return NextResponse.json({ team: null, players: [] });
+  const admin = createAdminSupabaseClient();
+  if (!admin) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+  const teamId = request.nextUrl.searchParams.get("teamId");
+  let query = admin.from("teams").select("*").eq("captain_id", profile.id);
+  if (teamId) query = query.eq("id", teamId);
+  else query = query.eq("status", "draft").limit(1);
+  const { data: teams, error } = await query;
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const team = (teams?.[0] as Team | undefined) ?? null;
+  if (!team) return NextResponse.json({ team: null, players: [] });
+  const { data: players, error: playersError } = await admin
+    .from("players")
+    .select("*")
+    .eq("team_id", team.id)
+    .order("created_at");
+  if (playersError) return NextResponse.json({ error: playersError.message }, { status: 500 });
+  return NextResponse.json({ team, players: players ?? [] });
+}
+
+async function saveSupabaseRegistration(profile: NonNullable<Awaited<ReturnType<typeof getCurrentProfile>>>, body: DraftBody) {
+  const admin = createAdminSupabaseClient();
+  if (!admin) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+  const [{ data: game }, { data: college }, { data: allTeams }] = await Promise.all([
+    admin.from("games").select("*").eq("id", body.gameId).maybeSingle(),
+    admin.from("colleges").select("*").eq("id", body.collegeId).maybeSingle(),
+    admin.from("teams").select("*"),
+  ]);
+  if (!game || !college) return NextResponse.json({ error: "Invalid college or game selection." }, { status: 400 });
+
+  const availability = checkTeamAvailability((allTeams ?? []) as Team[], {
+    name: body.name,
+    collegeId: body.collegeId,
+    gameId: body.gameId,
+    excludeTeamId: body.teamId,
+  });
+  if (availability.nameTaken) return NextResponse.json({ error: `Team name "${body.name.trim()}" is already taken in ${game.name}.` }, { status: 409 });
+  if (availability.collegeSlotTaken) return NextResponse.json({ error: `${college.short_code} already has an active squad (${availability.conflictTeamName}) in ${game.name}.` }, { status: 409 });
+
+  for (const player of body.players ?? []) {
+    if (!isOwnedPlayerDocument(player.id_doc_url, profile.id)) {
+      return NextResponse.json({ error: "Each College ID must be uploaded from this captain session." }, { status: 403 });
+    }
+  }
+
+  if (body.submitFinal) {
+    const rosterErrors = validateRosterForGame(game, body.players ?? [], true);
+    if (!body.consentAccepted) rosterErrors.push("You must accept the tournament rules and data policy.");
+    if (rosterErrors.length > 0) return NextResponse.json({ error: rosterErrors[0], errors: rosterErrors }, { status: 400 });
+  }
+
+  const now = new Date().toISOString();
+  let team: Team | undefined;
+  if (body.teamId) {
+    const { data: existing } = await admin.from("teams").select("*").eq("id", body.teamId).eq("captain_id", profile.id).maybeSingle();
+    if (existing && ["draft", "pending"].includes(existing.status)) team = existing as Team;
+  }
+  const payload = {
+    college_id: body.collegeId,
+    game_id: body.gameId,
+    name: body.name.trim().toUpperCase(),
+    tag: body.tag?.trim().toUpperCase() || college.short_code,
+    captain_id: profile.id,
+    status: body.submitFinal ? "pending" : "draft",
+    reject_reason: null,
+    draft_step: Math.min(4, Math.max(1, body.draftStep || 1)),
+    consent_accepted: Boolean(body.consentAccepted),
+    captain_email_verified: true,
+    submitted_at: body.submitFinal ? now : null,
+    updated_at: now,
+  };
+  const teamResult = team
+    ? await admin.from("teams").update(payload).eq("id", team.id).select("*").single()
+    : await admin.from("teams").insert(payload).select("*").single();
+  if (teamResult.error || !teamResult.data) return NextResponse.json({ error: teamResult.error?.message ?? "Could not save team." }, { status: 400 });
+  team = teamResult.data as Team;
+
+  await admin.from("players").delete().eq("team_id", team.id);
+  const nextPlayers = (body.players ?? []).map((player) => ({
+    id: crypto.randomUUID(),
+    team_id: team!.id,
+    is_captain: Boolean(player.is_captain),
+    is_substitute: Boolean(player.is_substitute),
+    full_name: player.full_name.trim(),
+    ingame_name: player.ingame_name.trim(),
+    ingame_id: player.ingame_id.trim(),
+    phone: player.phone.trim(),
+    email: player.email.trim().toLowerCase(),
+    id_doc_url: player.id_doc_url ?? null,
+    verified: false,
+    created_at: now,
+  }));
+  const playersResult = await admin.from("players").insert(nextPlayers).select("*");
+  if (playersResult.error) return NextResponse.json({ error: playersResult.error.message }, { status: 400 });
+
+  if (body.submitFinal) {
+    await admin.from("audit_log").insert({
+      actor_id: profile.id,
+      actor_role: profile.role,
+      action: "team.submitted",
+      entity_type: "team",
+      entity_id: team.id,
+      reason: `Submitted ${team.name} for ${game.name}`,
+      metadata: { college: college.short_code, game: game.name },
+    });
+    await sendTransactionalEmail({
+      to: profile.email,
+      subject: `[APEX AHMEDABAD '26] Registration Received — ${team.name}`,
+      text: `Your squad ${team.name} (${college.name}) for ${game.name} has been submitted and is currently PENDING review.\nTrack status at /status/${team.id}.`,
+    });
+  }
+  return NextResponse.json({ team, players: playersResult.data ?? [] });
+}
+
 export async function GET(request: NextRequest) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
+  if (isSupabaseConfigured()) return getSupabaseRegistration(request);
   const profile = await getCurrentProfile();
   if (!profile) {
     return NextResponse.json({ team: null, players: [] });
@@ -45,8 +175,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for") ?? "local";
-  const rate = checkRateLimit(`register-draft:${ip}`, 40, 10 * 60 * 1000);
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
+  const ip = getClientAddress(request);
+  const rate = await checkRateLimitAsync(`register-draft:${ip}`, 40, 10 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: `Rate limit exceeded. Retry in ${rate.retryAfterSeconds}s.` },
@@ -69,6 +202,8 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+
+  if (isSupabaseConfigured()) return saveSupabaseRegistration(profile, body);
 
   const store = readLocalStore();
   const game = store.games.find((g) => g.id === body.gameId);
@@ -100,6 +235,15 @@ export async function POST(request: NextRequest) {
       },
       { status: 409 }
     );
+  }
+
+  for (const player of body.players ?? []) {
+    if (!isOwnedPlayerDocument(player.id_doc_url, profile.id)) {
+      return NextResponse.json(
+        { error: "Each College ID must be uploaded from this captain session." },
+        { status: 403 }
+      );
+    }
   }
 
   if (body.submitFinal) {

@@ -3,9 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { checkRateLimit } from "@/lib/security/rateLimit";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { checkRateLimitAsync } from "@/lib/security/rateLimit";
+import { getClientAddress } from "@/lib/security/request";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { readLocalStore } from "@/lib/data/store";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXT: Record<string, string> = {
@@ -29,9 +35,12 @@ function hasValidMagicBytes(buf: Buffer, mime: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
   const profile = await getCurrentProfile();
-  const ip = request.headers.get("x-forwarded-for") ?? "local";
-  const rate = checkRateLimit(`upload:${ip}`, 30, 10 * 60 * 1000);
+  const ip = getClientAddress(request);
+  const rate = await checkRateLimitAsync(`upload:${profile?.id ?? ip}`, 30, 10 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Upload rate limit reached. Try again shortly." },
@@ -42,6 +51,50 @@ export async function POST(request: NextRequest) {
   const formData = await request.formData().catch(() => null);
   const file = formData?.get("file");
   const folder = String(formData?.get("bucket") ?? "player-ids");
+  const matchId = String(formData?.get("matchId") ?? "");
+
+  if (!profile) {
+    return NextResponse.json({ error: "Verify captain email before uploading documents." }, { status: 401 });
+  }
+
+  const bucketName = folder === "match-proofs" ? "match-proofs" : "player-ids";
+  if (folder !== "match-proofs" && folder !== "player-ids") {
+    return NextResponse.json({ error: "Invalid upload bucket." }, { status: 400 });
+  }
+
+  if (bucketName === "match-proofs") {
+    if (!matchId) return NextResponse.json({ error: "Match is required for proof uploads." }, { status: 400 });
+    const store = readLocalStore();
+    const localMatch = store.matches.find((match) => match.id === matchId);
+    let authorized = false;
+    if (isSupabaseConfigured()) {
+      const admin = createAdminSupabaseClient();
+      const { data: match } = admin
+        ? await admin.from("matches").select("id, referee_id, team_a_id, team_b_id").eq("id", matchId).maybeSingle()
+        : { data: null };
+      const { data: teams } = admin
+        ? await admin.from("teams").select("id, captain_id").in("id", [match?.team_a_id, match?.team_b_id].filter(Boolean))
+        : { data: [] };
+      authorized = Boolean(
+        match &&
+          (profile.role === "super_admin" ||
+            (profile.role === "referee" && match.referee_id === profile.id) ||
+            teams?.some((team) => team.captain_id === profile.id))
+      );
+    } else {
+      authorized = Boolean(
+        localMatch &&
+          (profile.role === "super_admin" ||
+            (profile.role === "referee" && localMatch.referee_id === profile.id) ||
+            store.teams.some(
+              (team) =>
+                team.captain_id === profile.id &&
+                (team.id === localMatch.team_a_id || team.id === localMatch.team_b_id)
+            ))
+      );
+    }
+    if (!authorized) return NextResponse.json({ error: "Only match participants or assigned officials can upload proof." }, { status: 403 });
+  }
 
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
@@ -71,7 +124,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const ownerFolder = profile?.id ?? "drafts";
+  const ownerFolder = bucketName === "match-proofs" ? matchId : profile.id;
   const safeName = `${crypto.randomUUID()}.${ext}`;
   const storagePath = `${ownerFolder}/${safeName}`;
 
@@ -80,7 +133,6 @@ export async function POST(request: NextRequest) {
     if (!supabase) {
       return NextResponse.json({ error: "Storage unavailable" }, { status: 500 });
     }
-    const bucketName = folder === "match-proofs" ? "match-proofs" : "player-ids";
     const { error } = await supabase.storage
       .from(bucketName)
       .upload(storagePath, buffer, {
@@ -101,7 +153,6 @@ export async function POST(request: NextRequest) {
   }
 
   // Local fallback file persistence
-  const bucketName = folder === "match-proofs" ? "match-proofs" : "player-ids";
   const destDir = path.join(process.cwd(), ".data", "uploads", bucketName, ownerFolder);
   fs.mkdirSync(destDir, { recursive: true });
   fs.writeFileSync(path.join(destDir, safeName), buffer);

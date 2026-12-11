@@ -1,13 +1,13 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminProfile } from "@/lib/auth/guards";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { AnnouncementsManagerClient } from "@/components/admin/AnnouncementsManagerClient";
 
 async function AdminAnnouncementsContent() {
   await connection();
   await requireAdminProfile(["super_admin"]);
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   return (
     <div className="flex flex-col gap-6">

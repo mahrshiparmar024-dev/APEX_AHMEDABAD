@@ -156,7 +156,6 @@ export function DataTable<T extends { id: string }>({
                       <button
                         type="button"
                         onClick={() => toggleSort(col)}
-                        aria-description="Sortable"
                         className={`w-full h-12 px-4 inline-flex items-center gap-1.5 hover:text-[var(--text)] cursor-pointer ${
                           col.align === "right" ? "justify-end" : "justify-start"
                         }`}

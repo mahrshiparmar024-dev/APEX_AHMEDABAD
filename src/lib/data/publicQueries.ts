@@ -1,6 +1,7 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import type {
   Announcement,
   College,
@@ -8,6 +9,7 @@ import type {
   Match,
   Profile,
   Team,
+  Tournament,
   TournamentSettings,
 } from "@/types/database";
 
@@ -30,12 +32,13 @@ export async function getPublicHomeData(): Promise<{
   if (isSupabaseConfigured()) {
     const supabase = await createServerSupabaseClient();
     if (supabase) {
-      const [settingsRes, gamesRes, collegesRes, teamsRes, matchesRes, annRes] =
+      const [settingsRes, gamesRes, collegesRes, teamsRes, tournamentsRes, matchesRes, annRes] =
         await Promise.all([
           supabase.from("tournament_settings").select("*").limit(1).single(),
           supabase.from("games").select("*").eq("is_active", true).order("sort_order"),
           supabase.from("colleges").select("*").order("is_host", { ascending: false }).order("name"),
           supabase.from("teams").select("*").in("status", ["approved", "pending", "waitlisted"]),
+          supabase.from("tournaments").select("id, game_id"),
           supabase.from("matches").select("*").in("status", ["live", "check_in", "scheduled"]).limit(4),
           supabase.from("announcements").select("*").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }).limit(3),
         ]);
@@ -43,16 +46,21 @@ export async function getPublicHomeData(): Promise<{
       if (settingsRes.data && gamesRes.data && collegesRes.data) {
         const teams = (teamsRes.data ?? []) as Team[];
         const games = gamesRes.data as Game[];
+        const tournaments = (tournamentsRes.data ?? []) as Pick<Tournament, "id" | "game_id">[];
         const colleges = (collegesRes.data as College[]).map((c) => ({
           ...c,
           registeredCount: teams.filter((t) => t.college_id === c.id).length,
         }));
-        const featuredMatches = ((matchesRes.data ?? []) as Match[]).map((m) => ({
-          match: m,
-          teamA: teams.find((t) => t.id === m.team_a_id) ?? null,
-          teamB: teams.find((t) => t.id === m.team_b_id) ?? null,
-          game: games[0] ?? null,
-        }));
+        const featuredMatches = ((matchesRes.data ?? []) as Match[]).map((m) => {
+          const tournament = tournaments.find((tr) => tr.id === m.tournament_id);
+          const game = games.find((g) => g.id === tournament?.game_id) ?? games[0] ?? null;
+          return {
+            match: m,
+            teamA: teams.find((t) => t.id === m.team_a_id) ?? null,
+            teamB: teams.find((t) => t.id === m.team_b_id) ?? null,
+            game,
+          };
+        });
 
         return {
           settings: settingsRes.data as TournamentSettings,
@@ -114,8 +122,23 @@ export async function getTournamentSettings(): Promise<TournamentSettings> {
   return readLocalStore().settings;
 }
 
-export function getAdminOverviewMetrics(profile: Profile) {
-  const store = readLocalStore();
+export async function getAdminOverviewMetrics(profile: Profile) {
+  const store = await loadDatabaseState();
+  if (profile.role === "college_coordinator" && !profile.college_id) {
+    return {
+      totalRegistrations: 0,
+      approvedTeams: 0,
+      pendingTeams: 0,
+      checkinsDone: 0,
+      matchesPlayed: 0,
+      openDisputes: 0,
+      pendingTeamRows: [],
+      openDisputeRows: [],
+      upcomingMatches: [],
+      colleges: store.colleges,
+      games: store.games,
+    };
+  }
   const scopedTeams =
     profile.role === "college_coordinator" && profile.college_id
       ? store.teams.filter((t) => t.college_id === profile.college_id)

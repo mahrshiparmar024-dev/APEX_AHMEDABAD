@@ -3,6 +3,8 @@ interface Bucket {
   resetAt: number;
 }
 
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+
 const memoryBuckets = new Map<string, Bucket>();
 
 export interface RateLimitResult {
@@ -40,5 +42,28 @@ export function checkRateLimit(
     allowed: true,
     remaining: Math.max(0, maxAttempts - existing.count),
     retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+  };
+}
+
+export async function checkRateLimitAsync(
+  key: string,
+  maxAttempts: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  const admin = createAdminSupabaseClient();
+  if (!admin) return checkRateLimit(key, maxAttempts, windowMs);
+
+  const { data, error } = await admin.rpc("consume_rate_limit", {
+    p_key: key,
+    p_max_attempts: maxAttempts,
+    p_window_seconds: Math.ceil(windowMs / 1000),
+  });
+  if (error || !data) return checkRateLimit(key, maxAttempts, windowMs);
+
+  const row = Array.isArray(data) ? data[0] : data;
+  return {
+    allowed: Boolean(row?.allowed),
+    remaining: Math.max(0, Number(row?.remaining ?? 0)),
+    retryAfterSeconds: Math.max(1, Number(row?.retry_after_seconds ?? 1)),
   };
 }

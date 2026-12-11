@@ -5,27 +5,46 @@ import {
   SESSION_TIMEOUT_SECONDS,
 } from "@/lib/auth/session";
 import { mutateLocalStore, readLocalStore } from "@/lib/data/store";
-import { checkRateLimit } from "@/lib/security/rateLimit";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { checkRateLimitAsync } from "@/lib/security/rateLimit";
+import { getSessionSecret } from "@/lib/security/crypto";
+import { getClientAddress } from "@/lib/security/request";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { sendTransactionalEmail } from "@/lib/notifications/email";
+import crypto from "node:crypto";
 
-const pendingOtps = new Map<string, { code: string; expiresAt: number }>();
+const OTP_TTL_MS = 10 * 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+
+function hashOtp(email: string, code: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(`${email}:${code}:${getSessionSecret()}`)
+    .digest("hex");
+}
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for") ?? "local";
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
+  const ip = getClientAddress(request);
   const body = (await request.json().catch(() => null)) as
     | { action?: "send" | "verify"; email?: string; code?: string }
     | null;
 
   const email = body?.email?.trim().toLowerCase() ?? "";
-  if (!email || !email.includes("@")) {
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json(
-      { error: "Enter a valid college email address." },
+      { error: "Enter a valid email address. College-only domains are not required." },
       { status: 400 }
     );
   }
 
-  const rate = checkRateLimit(`captain-otp:${ip}:${email}`, 8, 10 * 60 * 1000);
+  const rate = await checkRateLimitAsync(`captain-otp:${ip}:${email}`, 8, 10 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: `Too many requests. Retry in ${rate.retryAfterSeconds}s.` },
@@ -46,13 +65,36 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, sent: true });
     }
 
-    const code = "482910";
-    pendingOtps.set(email, { code, expiresAt: Date.now() + 10 * 60 * 1000 });
+    const code = crypto.randomInt(100000, 1000000).toString();
+    const now = new Date();
+    mutateLocalStore((draft) => {
+      draft.emailVerificationChallenges = draft.emailVerificationChallenges.filter(
+        (challenge) => challenge.email !== email
+      );
+      draft.emailVerificationChallenges.push({
+        email,
+        code_hash: hashOtp(email, code),
+        expires_at: new Date(now.getTime() + OTP_TTL_MS).toISOString(),
+        attempts: 0,
+        created_at: now.toISOString(),
+      });
+    });
+    const delivery = await sendTransactionalEmail({
+      to: email,
+      subject: "APEX AHMEDABAD '26 — Verify your captain email",
+      text: `Your APEX AHMEDABAD '26 verification code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+    });
+    if (!delivery.delivered) {
+      return NextResponse.json(
+        { error: "Email delivery is not configured. Add the transactional email provider before production use." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({
       ok: true,
       sent: true,
       localDevHint:
-        process.env.NODE_ENV !== "production"
+        process.env.NODE_ENV !== "production" && process.env.ALLOW_DEV_OTP_HINT === "true"
           ? `Local sandbox OTP: ${code}`
           : undefined,
     });
@@ -77,17 +119,55 @@ export async function POST(request: NextRequest) {
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 401 });
       }
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        return NextResponse.json({ error: "Email verification session could not be created." }, { status: 401 });
+      }
+      const admin = createAdminSupabaseClient();
+      if (admin) {
+        const { error: profileError } = await admin.from("profiles").upsert(
+          {
+            id: user.id,
+            email,
+            full_name: user.user_metadata?.full_name ?? email.split("@")[0],
+            role: "captain",
+          },
+          { onConflict: "id" }
+        );
+        if (profileError) {
+          return NextResponse.json({ error: "Profile setup failed." }, { status: 500 });
+        }
+      }
       return NextResponse.json({ ok: true });
     }
 
-    const record = pendingOtps.get(email);
-    if (!record || record.expiresAt < Date.now() || record.code !== code) {
+    const record = readLocalStore().emailVerificationChallenges.find(
+      (challenge) => challenge.email === email
+    );
+    if (
+      !record ||
+      new Date(record.expires_at).getTime() < Date.now() ||
+      record.attempts >= MAX_OTP_ATTEMPTS ||
+      record.code_hash !== hashOtp(email, code)
+    ) {
+      mutateLocalStore((draft) => {
+        const challenge = draft.emailVerificationChallenges.find(
+          (item) => item.email === email
+        );
+        if (challenge) challenge.attempts += 1;
+      });
       return NextResponse.json(
         { error: "Invalid or expired OTP code." },
         { status: 401 }
       );
     }
-    pendingOtps.delete(email);
+    mutateLocalStore((draft) => {
+      draft.emailVerificationChallenges = draft.emailVerificationChallenges.filter(
+        (challenge) => challenge.email !== email
+      );
+    });
 
     let profile = readLocalStore().profiles.find(
       (p) => p.email.toLowerCase() === email

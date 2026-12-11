@@ -121,7 +121,7 @@ export function TeamsManager({ items }: { items: TeamWithRoster[] }) {
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
             <div>
               <p className="label-caps text-[var(--muted)]">
-                {college.short_code} // {game.name}
+                {college.short_code} {"//"} {game.name}
               </p>
               <h2 className="font-display text-[26px] text-[var(--text)] mt-1">
                 {team.name}
@@ -206,7 +206,7 @@ export function TeamsManager({ items }: { items: TeamWithRoster[] }) {
             onChange={(e) => setPhone(e.target.value)}
           />
           <Input
-            label="College Email"
+            label="Email / Gmail"
             type="email"
             required
             value={email}

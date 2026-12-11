@@ -3,12 +3,12 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { CheckCircle2, Shield } from "lucide-react";
 import { Card, MatchCard, StatusPill } from "@/components/ui";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { formatIstDateTime } from "@/lib/utils/time";
 
 async function TeamProfileInner({ id }: { id: string }) {
   await connection();
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
   const team = store.teams.find((t) => t.id === id);
   if (!team || team.status === "draft") notFound();
 
@@ -30,7 +30,7 @@ async function TeamProfileInner({ id }: { id: string }) {
         <div className="border-b border-[var(--border)] pb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="label-caps text-[var(--accent)] mb-2">
-              {college?.name} // {game?.name}
+              {college?.name} {"//"} {game?.name}
             </p>
             <h1 className="font-display font-black text-[length:var(--text-2xl)] text-[var(--text)]">
               {team.name}

@@ -1,20 +1,26 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminProfile } from "@/lib/auth/guards";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { detectDuplicatePlayers } from "@/lib/registration/validation";
 import {
   RegistrationsManager,
   type RegistrationRow,
 } from "@/components/admin/RegistrationsManager";
 
-async function RegistrationsContent({ initialQuery }: { initialQuery: string }) {
+async function RegistrationsContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   await connection();
+  const sp = await searchParams;
+  const initialQuery = sp.q ?? "";
   const profile = await requireAdminProfile([
     "super_admin",
     "college_coordinator",
   ]);
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   const scopedTeams =
     profile.role === "college_coordinator" && profile.college_id
@@ -59,19 +65,18 @@ async function RegistrationsContent({ initialQuery }: { initialQuery: string }) 
   );
 }
 
-export default async function AdminRegistrationsPage({
+export default function AdminRegistrationsPage({
   searchParams,
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
-  const sp = await searchParams;
   return (
     <Suspense
       fallback={
         <div className="h-48 bg-[var(--surface-2)] animate-skeleton rounded-[var(--radius-sm)]" />
       }
     >
-      <RegistrationsContent initialQuery={sp.q ?? ""} />
+      <RegistrationsContent searchParams={searchParams} />
     </Suspense>
   );
 }

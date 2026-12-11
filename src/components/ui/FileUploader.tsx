@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useId, useRef, useState } from "react";
+import Image from "next/image";
 import { AlertCircle, FileText, Trash2, Upload } from "lucide-react";
 
 const ALLOWED_TYPES = new Set([
@@ -22,6 +23,7 @@ export function FileUploader({
   helperText = "JPG, PNG, or PDF up to 5MB.",
   value,
   error: externalError,
+  disabled = false,
   onFileSelect,
   onRemove,
 }: {
@@ -29,6 +31,7 @@ export function FileUploader({
   helperText?: string;
   value?: UploadedFileMeta | null;
   error?: string;
+  disabled?: boolean;
   onFileSelect: (file: File, previewUrl?: string) => void;
   onRemove?: () => void;
 }) {
@@ -62,17 +65,20 @@ export function FileUploader({
       <div
         onDragOver={(e) => {
           e.preventDefault();
-          setDragging(true);
+          if (!disabled) setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
+          if (disabled) return;
           const file = e.dataTransfer.files?.[0];
           if (file) validateAndEmit(file);
         }}
         className={`border border-dashed rounded-[var(--radius-sm)] p-4 bg-[var(--surface)] transition-colors ${
-          dragging
+          disabled
+            ? "border-[var(--border)] opacity-60 cursor-not-allowed"
+            : dragging
             ? "border-[var(--accent)] bg-[var(--surface-2)]"
             : error
             ? "border-[var(--danger)]"
@@ -83,9 +89,11 @@ export function FileUploader({
           ref={inputRef}
           id={inputId}
           type="file"
+          disabled={disabled}
           accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
           className="visually-hidden"
           onChange={(e) => {
+            if (disabled) return;
             const file = e.target.files?.[0];
             if (file) validateAndEmit(file);
           }}
@@ -95,9 +103,12 @@ export function FileUploader({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               {value.previewUrl ? (
-                <img
+                <Image
                   src={value.previewUrl}
                   alt={`Preview of ${value.name}`}
+                  width={48}
+                  height={48}
+                  unoptimized
                   className="w-12 h-12 object-cover border border-[var(--border)] rounded-[var(--radius-sm)] shrink-0"
                 />
               ) : (
@@ -114,7 +125,7 @@ export function FileUploader({
                 </p>
               </div>
             </div>
-            {onRemove && (
+            {onRemove && !disabled && (
               <button
                 type="button"
                 onClick={onRemove}
@@ -127,8 +138,11 @@ export function FileUploader({
           </div>
         ) : (
           <label
-            htmlFor={inputId}
-            className="flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer py-2"
+            htmlFor={disabled ? undefined : inputId}
+            aria-disabled={disabled}
+            className={`flex flex-col sm:flex-row items-center justify-between gap-3 py-2 ${
+              disabled ? "cursor-not-allowed" : "cursor-pointer"
+            }`}
           >
             <div className="flex items-center gap-3">
               <Upload className="w-5 h-5 text-[var(--accent)] shrink-0" strokeWidth={1.5} aria-hidden="true" />

@@ -1,11 +1,16 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
-import { readLocalStore } from "@/lib/data/store";
+import { loadPublicLiveSnapshot } from "@/lib/data/repository";
 import { BracketClient } from "@/components/public/BracketClient";
 
-async function BracketContent({ gameSlug }: { gameSlug?: string }) {
+async function BracketContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ game?: string }>;
+}) {
   await connection();
-  const store = readLocalStore();
+  const sp = await searchParams;
+  const initial = await loadPublicLiveSnapshot();
 
   return (
     <section className="section-pad bg-[var(--bg)]">
@@ -19,31 +24,17 @@ async function BracketContent({ gameSlug }: { gameSlug?: string }) {
           </h1>
         </div>
 
-        <BracketClient
-          initialGameSlug={gameSlug}
-          initial={{
-            games: store.games
-              .filter((g) => g.is_active)
-              .sort((a, b) => a.sort_order - b.sort_order),
-            colleges: store.colleges,
-            teams: store.teams.filter((t) => t.status !== "draft"),
-            tournaments: store.tournaments,
-            matches: store.matches,
-            matchProofs: store.matchProofs,
-            announcements: store.announcements,
-          }}
-        />
+        <BracketClient initialGameSlug={sp.game} initial={initial} />
       </div>
     </section>
   );
 }
 
-export default async function BracketPage({
+export default function BracketPage({
   searchParams,
 }: {
   searchParams: Promise<{ game?: string }>;
 }) {
-  const sp = await searchParams;
   return (
     <Suspense
       fallback={
@@ -52,7 +43,7 @@ export default async function BracketPage({
         </div>
       }
     >
-      <BracketContent gameSlug={sp.game} />
+      <BracketContent searchParams={searchParams} />
     </Suspense>
   );
 }

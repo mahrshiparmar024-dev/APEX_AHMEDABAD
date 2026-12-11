@@ -3,6 +3,7 @@ import type {
   AuditLogEntry,
   College,
   Dispute,
+  EmailVerificationChallenge,
   Game,
   Match,
   MatchProof,
@@ -14,6 +15,7 @@ import type {
   Tournament,
   TournamentSettings,
 } from "@/types/database";
+import { hashPassword } from "@/lib/security/password";
 
 export interface SeedDatabaseState {
   settings: TournamentSettings;
@@ -30,6 +32,7 @@ export interface SeedDatabaseState {
   announcements: Announcement[];
   auditLog: AuditLogEntry[];
   supportTickets: SupportTicket[];
+  emailVerificationChallenges: EmailVerificationChallenge[];
   /** Passwords hashed with scrypt only for local fallback mode when Supabase is unconfigured */
   localPasswords: Record<string, string>;
 }
@@ -634,6 +637,7 @@ export function createSeedDatabaseState(): SeedDatabaseState {
     matchProofs: [],
     disputes,
     roomCredentials: [],
+    emailVerificationChallenges: [],
     announcements,
     auditLog: [
       {
@@ -662,9 +666,9 @@ export function createSeedDatabaseState(): SeedDatabaseState {
       },
     ],
     localPasswords: {
-      "admin@apexahmedabad.in": "ApexAdmin#2026",
-      "coordinator.nirma@apexahmedabad.in": "NirmaCoord#2026",
-      "referee1@apexahmedabad.in": "ApexRef#2026",
+      "admin@apexahmedabad.in": hashPassword("ApexAdmin#2026"),
+      "coordinator.nirma@apexahmedabad.in": hashPassword("NirmaCoord#2026"),
+      "referee1@apexahmedabad.in": hashPassword("ApexRef#2026"),
     },
   };
 }

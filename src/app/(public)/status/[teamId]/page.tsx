@@ -4,12 +4,12 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { StatusClient } from "@/components/registration/StatusClient";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 
 async function StatusTeamInner({ teamId }: { teamId: string }) {
   await connection();
   const profile = await getCurrentProfile();
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
   const team = store.teams.find((t) => t.id === teamId);
   if (!team) notFound();
 

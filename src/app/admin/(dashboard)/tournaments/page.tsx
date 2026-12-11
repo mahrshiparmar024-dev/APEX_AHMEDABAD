@@ -1,13 +1,13 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminProfile } from "@/lib/auth/guards";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { TournamentsManager } from "@/components/admin/TournamentsManager";
 
 async function TournamentsContent() {
   await connection();
   await requireAdminProfile(["super_admin"]);
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   const approvedCountsByGame: Record<string, number> = {};
   store.games.forEach((g) => {

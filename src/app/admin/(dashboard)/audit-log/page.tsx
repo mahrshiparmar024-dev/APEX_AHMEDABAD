@@ -1,7 +1,7 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminProfile } from "@/lib/auth/guards";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import {
   AuditLogClient,
   type EnrichedAuditRow,
@@ -10,7 +10,7 @@ import {
 async function AuditLogContent() {
   await connection();
   await requireAdminProfile(["super_admin"]);
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   const profileMap: Record<string, string> = {};
   store.profiles.forEach((p) => {

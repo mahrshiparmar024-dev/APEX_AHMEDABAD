@@ -12,6 +12,7 @@ export function readLocalStore(): SeedDatabaseState {
     if (fs.existsSync(DB_FILE)) {
       const raw = fs.readFileSync(DB_FILE, "utf8");
       const parsed = JSON.parse(raw) as SeedDatabaseState;
+      parsed.emailVerificationChallenges ??= [];
       fallbackMemoryState = parsed;
       return parsed;
     }

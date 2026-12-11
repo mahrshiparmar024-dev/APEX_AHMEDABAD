@@ -2,11 +2,11 @@ import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { RegisterWizard } from "@/components/registration/RegisterWizard";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 
 async function RegisterContent() {
   await connection();
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
   const profile = await getCurrentProfile();
 
   return (

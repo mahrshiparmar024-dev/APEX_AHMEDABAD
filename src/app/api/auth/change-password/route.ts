@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProfile, isAdminRole } from "@/lib/auth/session";
 import { mutateLocalStore } from "@/lib/data/store";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { hashPassword } from "@/lib/security/password";
 
 export async function POST(request: NextRequest) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
   const profile = await getCurrentProfile();
   if (!profile || !isAdminRole(profile.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -40,7 +47,7 @@ export async function POST(request: NextRequest) {
   }
 
   mutateLocalStore((draft) => {
-    draft.localPasswords[profile.email.toLowerCase()] = newPassword;
+    draft.localPasswords[profile.email.toLowerCase()] = hashPassword(newPassword);
     const p = draft.profiles.find((x) => x.id === profile.id);
     if (p) p.must_change_password = false;
     draft.auditLog.unshift({

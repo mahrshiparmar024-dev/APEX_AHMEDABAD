@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { mutateLocalStore, readLocalStore } from "@/lib/data/store";
+import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
+import { mutateLocalStore } from "@/lib/data/store";
 import { applyMatchAdvancementInMemory } from "@/lib/bracket/advancement";
 import { generateSingleEliminationMatches } from "@/lib/bracket/singleElimination";
 import { generateDoubleEliminationMatches } from "@/lib/bracket/doubleElimination";
 import { generateRoundRobinMatches } from "@/lib/bracket/roundRobin";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import type { Match, MatchStatus } from "@/types/database";
 
 type BracketActionBody =
@@ -30,6 +35,9 @@ type BracketActionBody =
     };
 
 export async function POST(request: NextRequest) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
   const profile = await getCurrentProfile();
   if (!profile || profile.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -41,15 +49,16 @@ export async function POST(request: NextRequest) {
   }
 
   const now = new Date().toISOString();
+  const store = await loadDatabaseState();
 
   if (body.action === "swap_seeds") {
-    const store = readLocalStore();
     const tMatches = store.matches.filter(
       (m) => m.tournament_id === body.tournamentId
     );
-    const hasStarted = tMatches.some((m) =>
-      ["live", "awaiting_confirmation", "disputed"].includes(m.status) ||
-      (m.status === "completed" && m.team_a_id && m.team_b_id)
+    const hasStarted = tMatches.some(
+      (m) =>
+        ["live", "awaiting_confirmation", "disputed"].includes(m.status) ||
+        (m.status === "completed" && m.team_a_id && m.team_b_id)
     );
     if (hasStarted) {
       return NextResponse.json(
@@ -58,25 +67,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    mutateLocalStore((draft) => {
-      const ta = draft.teams.find((t) => t.id === body.teamAId);
-      const tb = draft.teams.find((t) => t.id === body.teamBId);
-      if (!ta || !tb) return;
-      const tmp = ta.seed;
-      ta.seed = tb.seed;
-      tb.seed = tmp;
+    const ta = store.teams.find((t) => t.id === body.teamAId);
+    const tb = store.teams.find((t) => t.id === body.teamBId);
+    if (!ta || !tb) {
+      return NextResponse.json({ error: "Teams not found." }, { status: 404 });
+    }
 
-      // Swap inside Round 1 matches
-      for (const m of draft.matches) {
-        if (m.tournament_id !== body.tournamentId || m.round !== 1) continue;
-        if (m.team_a_id === body.teamAId) m.team_a_id = body.teamBId;
-        else if (m.team_a_id === body.teamBId) m.team_a_id = body.teamAId;
-        if (m.team_b_id === body.teamAId) m.team_b_id = body.teamBId;
-        else if (m.team_b_id === body.teamBId) m.team_b_id = body.teamAId;
+    if (isSupabaseConfigured()) {
+      const db = await getSupabaseDbClient();
+      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+
+      await db.from("teams").update({ seed: tb.seed }).eq("id", ta.id);
+      await db.from("teams").update({ seed: ta.seed }).eq("id", tb.id);
+
+      for (const m of tMatches) {
+        if (m.round !== 1) continue;
+        let nextA = m.team_a_id;
+        let nextB = m.team_b_id;
+        if (m.team_a_id === body.teamAId) nextA = body.teamBId;
+        else if (m.team_a_id === body.teamBId) nextA = body.teamAId;
+        if (m.team_b_id === body.teamAId) nextB = body.teamBId;
+        else if (m.team_b_id === body.teamBId) nextB = body.teamAId;
+        if (nextA !== m.team_a_id || nextB !== m.team_b_id) {
+          await db
+            .from("matches")
+            .update({ team_a_id: nextA, team_b_id: nextB, updated_at: now })
+            .eq("id", m.id);
+        }
       }
 
-      draft.auditLog.unshift({
-        id: crypto.randomUUID(),
+      await db.from("audit_log").insert({
         actor_id: profile.id,
         actor_role: profile.role,
         action: "bracket.reseed_swap",
@@ -84,9 +104,37 @@ export async function POST(request: NextRequest) {
         entity_id: body.tournamentId,
         reason: `Swapped seeds between ${ta.name} and ${tb.name}`,
         metadata: { teamAId: ta.id, teamBId: tb.id },
-        created_at: now,
       });
-    });
+    } else {
+      mutateLocalStore((draft) => {
+        const dA = draft.teams.find((t) => t.id === body.teamAId);
+        const dB = draft.teams.find((t) => t.id === body.teamBId);
+        if (!dA || !dB) return;
+        const tmp = dA.seed;
+        dA.seed = dB.seed;
+        dB.seed = tmp;
+
+        for (const m of draft.matches) {
+          if (m.tournament_id !== body.tournamentId || m.round !== 1) continue;
+          if (m.team_a_id === body.teamAId) m.team_a_id = body.teamBId;
+          else if (m.team_a_id === body.teamBId) m.team_a_id = body.teamAId;
+          if (m.team_b_id === body.teamAId) m.team_b_id = body.teamBId;
+          else if (m.team_b_id === body.teamBId) m.team_b_id = body.teamAId;
+        }
+
+        draft.auditLog.unshift({
+          id: crypto.randomUUID(),
+          actor_id: profile.id,
+          actor_role: profile.role,
+          action: "bracket.reseed_swap",
+          entity_type: "tournament",
+          entity_id: body.tournamentId,
+          reason: `Swapped seeds between ${dA.name} and ${dB.name}`,
+          metadata: { teamAId: dA.id, teamBId: dB.id },
+          created_at: now,
+        });
+      });
+    }
 
     return NextResponse.json({ ok: true });
   }
@@ -99,19 +147,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    mutateLocalStore((draft) => {
-      applyMatchAdvancementInMemory(draft, {
-        matchId: body.matchId,
-        winnerId: body.winnerId,
-        scoreA: Number(body.scoreA) || 0,
-        scoreB: Number(body.scoreB) || 0,
-        status: body.status,
-        actorId: profile.id,
-        actorRole: profile.role,
-        reason: body.reason.trim(),
-        actionName: "bracket.manual_override",
+    if (isSupabaseConfigured()) {
+      const db = await getSupabaseDbClient();
+      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+      const { error } = await db.rpc("advance_match_winner", {
+        p_match_id: body.matchId,
+        p_winner_id: body.winnerId,
+        p_score_a: Number(body.scoreA) || 0,
+        p_score_b: Number(body.scoreB) || 0,
+        p_map_scores: null,
+        p_status: body.status,
+        p_actor_id: profile.id,
+        p_reason: body.reason.trim(),
       });
-    });
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    } else {
+      mutateLocalStore((draft) => {
+        applyMatchAdvancementInMemory(draft, {
+          matchId: body.matchId,
+          winnerId: body.winnerId,
+          scoreA: Number(body.scoreA) || 0,
+          scoreB: Number(body.scoreB) || 0,
+          status: body.status,
+          actorId: profile.id,
+          actorRole: profile.role,
+          reason: body.reason.trim(),
+          actionName: "bracket.manual_override",
+        });
+      });
+    }
 
     return NextResponse.json({ ok: true });
   }
@@ -123,7 +187,6 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const store = readLocalStore();
     const tournament = store.tournaments.find((t) => t.id === body.tournamentId);
     if (!tournament) {
       return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
@@ -168,7 +231,9 @@ export async function POST(request: NextRequest) {
     const fullMatches: Match[] = drafts.map((d, idx) => ({
       ...d,
       map_scores: [],
-      scheduled_at: new Date(baseTime + (d.round - 1) * 3 * 3600 * 1000 + idx * 1800 * 1000).toISOString(),
+      scheduled_at: new Date(
+        baseTime + (d.round - 1) * 3 * 3600 * 1000 + idx * 1800 * 1000
+      ).toISOString(),
       venue_label: "Online / Mumbai Lobby",
       referee_id: store.profiles.find((p) => p.role === "referee")?.id ?? null,
       team_a_checked_in_at: null,
@@ -180,13 +245,13 @@ export async function POST(request: NextRequest) {
       updated_at: now,
     }));
 
-    mutateLocalStore((draft) => {
-      draft.matches = draft.matches.filter(
-        (m) => m.tournament_id !== tournament.id
-      );
-      draft.matches.push(...fullMatches);
-      draft.auditLog.unshift({
-        id: crypto.randomUUID(),
+    if (isSupabaseConfigured()) {
+      const db = await getSupabaseDbClient();
+      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+      await db.from("matches").delete().eq("tournament_id", tournament.id);
+      const { error } = await db.from("matches").insert(fullMatches);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      await db.from("audit_log").insert({
         actor_id: profile.id,
         actor_role: profile.role,
         action: "bracket.regenerated",
@@ -194,9 +259,26 @@ export async function POST(request: NextRequest) {
         entity_id: tournament.id,
         reason: body.reason.trim(),
         metadata: { matchCount: fullMatches.length },
-        created_at: now,
       });
-    });
+    } else {
+      mutateLocalStore((draft) => {
+        draft.matches = draft.matches.filter(
+          (m) => m.tournament_id !== tournament.id
+        );
+        draft.matches.push(...fullMatches);
+        draft.auditLog.unshift({
+          id: crypto.randomUUID(),
+          actor_id: profile.id,
+          actor_role: profile.role,
+          action: "bracket.regenerated",
+          entity_type: "tournament",
+          entity_id: tournament.id,
+          reason: body.reason.trim(),
+          metadata: { matchCount: fullMatches.length },
+          created_at: now,
+        });
+      });
+    }
 
     return NextResponse.json({ ok: true, matchCount: fullMatches.length });
   }

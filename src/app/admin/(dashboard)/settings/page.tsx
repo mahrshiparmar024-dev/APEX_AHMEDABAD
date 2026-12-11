@@ -1,13 +1,13 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminProfile } from "@/lib/auth/guards";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { SettingsManagerClient } from "@/components/admin/SettingsManagerClient";
 
 async function AdminSettingsContent() {
   await connection();
   await requireAdminProfile(["super_admin"]);
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   const staff = store.profiles.filter((p) => p.role !== "captain");
 

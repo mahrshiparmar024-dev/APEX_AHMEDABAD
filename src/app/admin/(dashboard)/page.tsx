@@ -7,10 +7,18 @@ import { requireAdminProfile } from "@/lib/auth/guards";
 import { getAdminOverviewMetrics } from "@/lib/data/publicQueries";
 import { formatIstDateTime } from "@/lib/utils/time";
 
-async function AdminOverviewContent({ denied }: { denied?: boolean }) {
+async function AdminOverviewContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ denied?: string }>;
+}) {
   await connection();
+  const sp = await searchParams;
+  const denied = sp.denied === "1";
   const profile = await requireAdminProfile();
-  const metrics = getAdminOverviewMetrics(profile);
+  const metrics = await getAdminOverviewMetrics(profile);
+  const unassignedCoordinator =
+    profile.role === "college_coordinator" && !profile.college_id;
 
   const tiles = [
     { label: "TOTAL REGISTRATIONS", value: metrics.totalRegistrations, accent: false },
@@ -32,6 +40,18 @@ async function AdminOverviewContent({ denied }: { denied?: boolean }) {
           <span>
             Access restricted: your role ({profile.role}) does not permit that
             dashboard module.
+          </span>
+        </div>
+      )}
+      {unassignedCoordinator && (
+        <div
+          role="alert"
+          className="bg-[var(--surface)] border border-[var(--warning)] rounded-[var(--radius-sm)] p-4 flex items-center gap-3 text-[14px] text-[var(--warning)]"
+        >
+          <AlertCircle className="w-5 h-5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+          <span>
+            No college is assigned to your coordinator profile yet. Ask a super admin
+            to assign your college before accessing college-scoped modules.
           </span>
         </div>
       )}
@@ -99,7 +119,7 @@ async function AdminOverviewContent({ denied }: { denied?: boolean }) {
                       {team.name}
                     </p>
                     <p className="font-mono-tabular text-[12px] text-[var(--muted)]">
-                      {col?.short_code} // {game?.name}
+                      {col?.short_code} {"//"} {game?.name}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -192,19 +212,18 @@ async function AdminOverviewContent({ denied }: { denied?: boolean }) {
   );
 }
 
-export default async function AdminOverviewPage({
+export default function AdminOverviewPage({
   searchParams,
 }: {
   searchParams: Promise<{ denied?: string }>;
 }) {
-  const sp = await searchParams;
   return (
     <Suspense
       fallback={
         <div className="h-48 bg-[var(--surface-2)] animate-skeleton rounded-[var(--radius-sm)]" />
       }
     >
-      <AdminOverviewContent denied={sp.denied === "1"} />
+      <AdminOverviewContent searchParams={searchParams} />
     </Suspense>
   );
 }

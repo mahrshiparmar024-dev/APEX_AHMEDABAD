@@ -1,11 +1,11 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
-import { readLocalStore } from "@/lib/data/store";
+import { loadPublicLiveSnapshot } from "@/lib/data/repository";
 import { AnnouncementsClient } from "@/components/public/AnnouncementsClient";
 
 async function AnnouncementsContent() {
   await connection();
-  const store = readLocalStore();
+  const initial = await loadPublicLiveSnapshot();
 
   return (
     <section className="section-pad bg-[var(--bg)]">
@@ -19,17 +19,7 @@ async function AnnouncementsContent() {
           </h1>
         </div>
 
-        <AnnouncementsClient
-          initial={{
-            games: store.games,
-            colleges: store.colleges,
-            teams: store.teams.filter((t) => t.status !== "draft"),
-            tournaments: store.tournaments,
-            matches: store.matches,
-            matchProofs: store.matchProofs,
-            announcements: store.announcements,
-          }}
-        />
+        <AnnouncementsClient initial={initial} />
       </div>
     </section>
   );

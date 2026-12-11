@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { mutateLocalStore, readLocalStore } from "@/lib/data/store";
+import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
+import { mutateLocalStore } from "@/lib/data/store";
 import { computeLeaderboardStandings } from "@/lib/bracket/roundRobin";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 function csvEscape(val: unknown): string {
   const s = String(val ?? "");
@@ -27,6 +29,9 @@ export async function GET(
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  if (profile.role === "college_coordinator" && !profile.college_id) {
+    return NextResponse.json({ error: "Coordinator account is not assigned to a college." }, { status: 403 });
+  }
 
   const { type } = await context.params;
   if (
@@ -39,7 +44,7 @@ export async function GET(
     );
   }
 
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
   const scopedTeams =
     profile.role === "college_coordinator" && profile.college_id
       ? store.teams.filter(
@@ -161,9 +166,9 @@ export async function GET(
     return NextResponse.json({ error: "Unknown export type." }, { status: 404 });
   }
 
-  mutateLocalStore((draft) => {
-    draft.auditLog.unshift({
-      id: crypto.randomUUID(),
+  if (isSupabaseConfigured()) {
+    const db = await getSupabaseDbClient();
+    await db?.from("audit_log").insert({
       actor_id: profile.id,
       actor_role: profile.role,
       action: `export.${type}`,
@@ -171,9 +176,22 @@ export async function GET(
       entity_id: null,
       reason: `Downloaded ${type}.csv`,
       metadata: { role: profile.role },
-      created_at: new Date().toISOString(),
     });
-  });
+  } else {
+    mutateLocalStore((draft) => {
+      draft.auditLog.unshift({
+        id: crypto.randomUUID(),
+        actor_id: profile.id,
+        actor_role: profile.role,
+        action: `export.${type}`,
+        entity_type: "export",
+        entity_id: null,
+        reason: `Downloaded ${type}.csv`,
+        metadata: { role: profile.role },
+        created_at: new Date().toISOString(),
+      });
+    });
+  }
 
   return new NextResponse(csv, {
     headers: {

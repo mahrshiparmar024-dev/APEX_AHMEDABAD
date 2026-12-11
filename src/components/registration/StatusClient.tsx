@@ -43,6 +43,8 @@ export function StatusClient({
       {
         configured: boolean;
         released?: boolean;
+        verificationRequired?: boolean;
+        verificationReason?: string;
         releaseAt?: string;
         roomId?: string;
         password?: string;
@@ -163,7 +165,7 @@ export function StatusClient({
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
           <div>
             <p className="label-caps text-[var(--muted)]">
-              {college.name} // {game.name}
+              {college.name} {"//"} {game.name}
             </p>
             <h2 className="font-display font-black text-[length:var(--text-2xl)] text-[var(--text)] mt-1">
               {team.name}
@@ -203,6 +205,55 @@ export function StatusClient({
             View Public Team Profile &rarr;
           </Link>
         </div>
+
+        <div className="mt-4 pt-4 border-t border-[var(--border)] grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono-tabular text-[12px]">
+          <div className="bg-[var(--bg)] border border-[var(--border)] px-3 py-2 rounded-[var(--radius-sm)]">
+            <span className="text-[var(--muted)] block">EMAIL VERIFICATION</span>
+            <span
+              className={
+                team.captain_email_verified
+                  ? "text-[var(--accent)]"
+                  : "text-[var(--warning)]"
+              }
+            >
+              {team.captain_email_verified ? "VERIFIED (GMAIL / EMAIL)" : "PENDING OTP"}
+            </span>
+          </div>
+          <div className="bg-[var(--bg)] border border-[var(--border)] px-3 py-2 rounded-[var(--radius-sm)]">
+            <span className="text-[var(--muted)] block">COLLEGE IDS VERIFIED</span>
+            <span
+              className={
+                players.length > 0 &&
+                players.every((p) => Boolean(p.id_doc_url) && p.verified)
+                  ? "text-[var(--accent)]"
+                  : "text-[var(--warning)]"
+              }
+            >
+              {players.filter((p) => Boolean(p.id_doc_url) && p.verified).length}/
+              {players.length} PLAYERS VERIFIED
+            </span>
+          </div>
+          <div className="bg-[var(--bg)] border border-[var(--border)] px-3 py-2 rounded-[var(--radius-sm)]">
+            <span className="text-[var(--muted)] block">CREDENTIALS DELIVERY</span>
+            <span
+              className={
+                team.status === "approved" &&
+                team.captain_email_verified &&
+                players.length > 0 &&
+                players.every((p) => Boolean(p.id_doc_url) && p.verified)
+                  ? "text-[var(--accent)]"
+                  : "text-[var(--muted)]"
+              }
+            >
+              {team.status === "approved" &&
+              team.captain_email_verified &&
+              players.length > 0 &&
+              players.every((p) => Boolean(p.id_doc_url) && p.verified)
+                ? "UNLOCKED ON RELEASE + EMAIL"
+                : "LOCKED UNTIL VERIFIED"}
+            </span>
+          </div>
+        </div>
       </Card>
 
       {/* Check-in Reminder & Team Matches */}
@@ -229,8 +280,8 @@ export function StatusClient({
                 <div key={m.id} className="flex flex-col gap-2">
                   <MatchCard
                     matchCode={m.match_code}
-                    roundLabel={`ROUND ${m.round}`}
-                    timeLabel={formatIstDateTime(m.scheduled_at)}
+                    roundLabel={`${m.bracket_side.toUpperCase().replace("_", " ")} • R${m.round}`}
+                    timeLabel={`${formatIstDateTime(m.scheduled_at)} • ${m.venue_label ?? "TBD"}`}
                     status={m.status}
                     teamAName={m.team_a_id ? teamsMap[m.team_a_id] ?? "TBD" : "TBD"}
                     teamBName={m.team_b_id ? teamsMap[m.team_b_id] ?? "TBD" : "TBD"}
@@ -244,6 +295,15 @@ export function StatusClient({
                         : null
                     }
                   />
+                  <div className="flex items-center justify-between text-[12px] font-mono-tabular text-[var(--muted)] px-1">
+                    <span>VENUE: {m.venue_label ?? "Assigned Lobby"}</span>
+                    <a
+                      href={`/api/matches/${m.id}/ics`}
+                      className="text-[var(--accent)] hover:underline"
+                    >
+                      ADD TO CALENDAR (.ICS)
+                    </a>
+                  </div>
                   {["scheduled", "check_in"].includes(m.status) && (
                     <div className="flex items-center justify-between bg-[var(--bg)] border border-[var(--border)] px-3 py-2 rounded-[var(--radius-sm)]">
                       {checkedIn ? (
@@ -307,6 +367,11 @@ export function StatusClient({
                       {!roomData[m.id].configured ? (
                         <span className="text-[var(--muted)]">
                           Lobby credentials have not been posted yet.
+                        </span>
+                      ) : roomData[m.id].verificationRequired ? (
+                        <span className="text-[var(--warning)]">
+                          {roomData[m.id].verificationReason ??
+                            "Credentials unlock after email and College ID verification."}
                         </span>
                       ) : !roomData[m.id].released ? (
                         <span className="text-[var(--warning)]">

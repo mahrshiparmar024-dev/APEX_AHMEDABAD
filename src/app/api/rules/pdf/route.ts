@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 
 function escapePdfText(text: string): string {
   return text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
@@ -40,7 +40,7 @@ function buildMinimalPdf(lines: string[]): Uint8Array {
 }
 
 export async function GET() {
-  const { settings, games } = readLocalStore();
+  const { settings, games } = await loadDatabaseState();
   const lines = [
     `${settings.name} - OFFICIAL RULEBOOK`,
     `Organizer: ${settings.organizer} | Dates: ${settings.dates_label}`,

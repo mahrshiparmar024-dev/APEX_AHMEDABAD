@@ -10,6 +10,9 @@ function getKeyBuffer(): Buffer {
   if (hex && /^[0-9a-fA-F]{64}$/.test(hex)) {
     return Buffer.from(hex, "hex");
   }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("ROOM_ENCRYPTION_KEY must be a 64-character hex key in production");
+  }
   return DEFAULT_DEV_KEY;
 }
 
@@ -44,8 +47,10 @@ export function decryptSecret(payload: string): string {
 }
 
 export function getSessionSecret(): string {
-  return (
-    process.env.AUTH_SESSION_SECRET ||
-    "apex-ahmedabad-local-session-secret-configure-in-env"
-  );
+  const configured = process.env.AUTH_SESSION_SECRET;
+  if (configured) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("AUTH_SESSION_SECRET must be configured in production");
+  }
+  return "apex-ahmedabad-local-session-secret-configure-in-env";
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Eye, Mail, ZoomIn } from "lucide-react";
 import {
@@ -128,9 +129,66 @@ export function RegistrationsManager({
         verified,
       }),
     });
-    if (res.ok) {
-      pushToast({ type: "info", title: "Player verification updated" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      pushToast({
+        type: "error",
+        title: "Verification update failed",
+        description: data.error ?? "Could not update player verification.",
+      });
+      return;
+    }
+    setActiveRow((prev) =>
+      prev && prev.id === teamId
+        ? {
+            ...prev,
+            players: prev.players.map((p) =>
+              p.id === playerId ? { ...p, verified } : p
+            ),
+          }
+        : prev
+    );
+    pushToast({ type: "info", title: "Player verification updated" });
+    router.refresh();
+  };
+
+  const verifyAllUploaded = async (teamId: string) => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/teams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify_all_uploaded",
+          teamId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        pushToast({
+          type: "error",
+          title: "Verification failed",
+          description: data.error ?? "Could not verify uploaded College IDs.",
+        });
+        return;
+      }
+      setActiveRow((prev) =>
+        prev && prev.id === teamId
+          ? {
+              ...prev,
+              players: prev.players.map((p) =>
+                p.id_doc_url ? { ...p, verified: true } : p
+              ),
+            }
+          : prev
+      );
+      pushToast({
+        type: "success",
+        title: "Uploaded College IDs verified",
+      });
       router.refresh();
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -352,9 +410,23 @@ export function RegistrationsManager({
 
             {/* Roster + ID Preview */}
             <div>
-              <p className="label-caps text-[var(--muted)] mb-3">
-                ROSTER & ID DOCUMENTS ({activeRow.players.length})
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <p className="label-caps text-[var(--muted)]">
+                  ROSTER & ID DOCUMENTS (
+                  {activeRow.players.filter((p) => Boolean(p.id_doc_url) && p.verified).length}
+                  /{activeRow.players.length} VERIFIED)
+                </p>
+                {activeRow.players.some((p) => Boolean(p.id_doc_url) && !p.verified) && (
+                  <Button
+                    variant="secondary"
+                    className="h-8 px-3 text-[12px]"
+                    loading={busy}
+                    onClick={() => verifyAllUploaded(activeRow.team.id)}
+                  >
+                    Verify All Uploaded IDs
+                  </Button>
+                )}
+              </div>
               <div className="flex flex-col gap-3">
                 {activeRow.players.map((p) => (
                   <div
@@ -422,9 +494,23 @@ export function RegistrationsManager({
               rows={3}
             />
 
+            {!activeRow.players.every((p) => Boolean(p.id_doc_url) && p.verified) && (
+              <div
+                role="status"
+                className="bg-[var(--surface-2)] border border-[var(--warning)] rounded-[var(--radius-sm)] px-3 py-2.5 text-[12px] text-[var(--warning)]"
+              >
+                All {activeRow.players.length} players must have an uploaded College ID and be marked verified before approving this squad.
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border)]">
               <Button
                 loading={busy}
+                disabled={
+                  !activeRow.players.every(
+                    (p) => Boolean(p.id_doc_url) && p.verified
+                  )
+                }
                 onClick={() => runAction([activeRow.team.id], "approve")}
               >
                 Approve Squad
@@ -474,9 +560,12 @@ export function RegistrationsManager({
                 className="w-full h-[60dvh] border border-[var(--border)] bg-[var(--bg)]"
               />
             ) : zoomUrl.startsWith("/api/") ? (
-              <img
+              <Image
                 src={zoomUrl}
                 alt="Uploaded student College ID card"
+                width={900}
+                height={620}
+                unoptimized
                 className="w-full max-h-[65dvh] object-contain border border-[var(--border)] bg-[var(--bg)]"
               />
             ) : (

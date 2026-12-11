@@ -7,9 +7,11 @@ export interface EmailMessage {
   text: string;
 }
 
+export type EmailProvider = "resend" | "local_outbox" | "none";
+
 export async function sendTransactionalEmail(msg: EmailMessage): Promise<{
   delivered: boolean;
-  provider: "resend" | "local_outbox";
+  provider: EmailProvider;
 }> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM ?? "Apex Ahmedabad <noreply@apexahmedabad.in>";
@@ -35,6 +37,10 @@ export async function sendTransactionalEmail(msg: EmailMessage): Promise<{
     } catch {
       // Fallback to local outbox log
     }
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    return { delivered: false, provider: "none" };
   }
 
   try {

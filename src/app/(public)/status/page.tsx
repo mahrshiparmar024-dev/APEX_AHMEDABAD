@@ -3,13 +3,13 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { ButtonLink, Card, EmptyState, StatusPill } from "@/components/ui";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { StatusClient } from "@/components/registration/StatusClient";
 
 async function StatusOverviewContent({ selectedTeamId }: { selectedTeamId?: string }) {
   await connection();
   const profile = await getCurrentProfile();
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   if (!profile) {
     return (

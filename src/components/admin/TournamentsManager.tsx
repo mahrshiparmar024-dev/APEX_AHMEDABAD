@@ -226,7 +226,7 @@ export function TournamentsManager({
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
                 <div>
                   <p className="label-caps text-[var(--muted)]">
-                    {game?.name} // {t.format.replace("_", " ").toUpperCase()}
+                    {game?.name} {"//"} {t.format.replace("_", " ").toUpperCase()}
                   </p>
                   <h2 className="font-display text-[28px] text-[var(--text)] mt-1">
                     {t.name}

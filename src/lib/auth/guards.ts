@@ -12,8 +12,13 @@ export async function requireAdminProfile(
   if (profile.must_change_password) {
     redirect("/admin/change-password");
   }
-  if (allowedRoles && !allowedRoles.includes(profile.role)) {
-    redirect("/admin?denied=1");
+  if (allowedRoles) {
+    if (profile.role === "college_coordinator" && !profile.college_id) {
+      redirect("/admin?denied=1");
+    }
+    if (!allowedRoles.includes(profile.role)) {
+      redirect("/admin?denied=1");
+    }
   }
   return profile;
 }

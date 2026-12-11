@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { mutateLocalStore, readLocalStore } from "@/lib/data/store";
+import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
+import { mutateLocalStore } from "@/lib/data/store";
 import {
   sortTeamsBySeeding,
   generateSingleEliminationMatches,
@@ -8,6 +9,11 @@ import {
 } from "@/lib/bracket/singleElimination";
 import { generateDoubleEliminationMatches } from "@/lib/bracket/doubleElimination";
 import { generateRoundRobinMatches } from "@/lib/bracket/roundRobin";
+import { sendMatchAssignmentEmails } from "@/lib/notifications/matchEmails";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import type {
   Match,
   SeedingMethod,
@@ -60,6 +66,9 @@ function buildMatchesForFormat(
 }
 
 export async function POST(request: NextRequest) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
   const profile = await getCurrentProfile();
   if (!profile || profile.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -71,9 +80,9 @@ export async function POST(request: NextRequest) {
   }
 
   const now = new Date().toISOString();
+  const store = await loadDatabaseState();
 
   if (body.action === "create") {
-    const store = readLocalStore();
     const game = store.games.find((g) => g.id === body.gameId);
     if (!game || !body.name?.trim()) {
       return NextResponse.json(
@@ -96,10 +105,12 @@ export async function POST(request: NextRequest) {
       created_at: now,
     };
 
-    mutateLocalStore((draft) => {
-      draft.tournaments.push(created);
-      draft.auditLog.unshift({
-        id: crypto.randomUUID(),
+    if (isSupabaseConfigured()) {
+      const db = await getSupabaseDbClient();
+      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+      const { error } = await db.from("tournaments").insert(created);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      await db.from("audit_log").insert({
         actor_id: profile.id,
         actor_role: profile.role,
         action: "tournament.created",
@@ -107,14 +118,27 @@ export async function POST(request: NextRequest) {
         entity_id: created.id,
         reason: `Created ${created.name} (${created.format})`,
         metadata: { game: game.name },
-        created_at: now,
       });
-    });
+    } else {
+      mutateLocalStore((draft) => {
+        draft.tournaments.push(created);
+        draft.auditLog.unshift({
+          id: crypto.randomUUID(),
+          actor_id: profile.id,
+          actor_role: profile.role,
+          action: "tournament.created",
+          entity_type: "tournament",
+          entity_id: created.id,
+          reason: `Created ${created.name} (${created.format})`,
+          metadata: { game: game.name },
+          created_at: now,
+        });
+      });
+    }
 
     return NextResponse.json({ tournament: created });
   }
 
-  const store = readLocalStore();
   const tournament = store.tournaments.find((t) => t.id === body.tournamentId);
   if (!tournament) {
     return NextResponse.json(
@@ -170,10 +194,11 @@ export async function POST(request: NextRequest) {
     const fullMatches: Match[] = drafts.map((d, idx) => ({
       ...d,
       map_scores: [],
-      scheduled_at: new Date(baseTime + (d.round - 1) * 3 * 3600 * 1000 + idx * 1800 * 1000).toISOString(),
+      scheduled_at: new Date(
+        baseTime + (d.round - 1) * 3 * 3600 * 1000 + idx * 1800 * 1000
+      ).toISOString(),
       venue_label: "Online / Mumbai Lobby",
-      referee_id:
-        store.profiles.find((p) => p.role === "referee")?.id ?? null,
+      referee_id: store.profiles.find((p) => p.role === "referee")?.id ?? null,
       team_a_checked_in_at: null,
       team_b_checked_in_at: null,
       team_a_confirmed: false,
@@ -183,26 +208,23 @@ export async function POST(request: NextRequest) {
       updated_at: now,
     }));
 
-    mutateLocalStore((draft) => {
-      // Update seeds on teams
-      seeded.forEach((st, idx) => {
-        const target = draft.teams.find((t) => t.id === st.id);
-        if (target) target.seed = idx + 1;
-      });
-      // Replace matches for this tournament
-      draft.matches = draft.matches.filter(
-        (m) => m.tournament_id !== tournament.id
-      );
-      draft.matches.push(...fullMatches);
+    if (isSupabaseConfigured()) {
+      const db = await getSupabaseDbClient();
+      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
 
-      const tRef = draft.tournaments.find((t) => t.id === tournament.id);
-      if (tRef) {
-        tRef.status = "active";
-        tRef.seeding_method = method;
+      for (let idx = 0; idx < seeded.length; idx++) {
+        await db.from("teams").update({ seed: idx + 1 }).eq("id", seeded[idx].id);
       }
+      await db.from("matches").delete().eq("tournament_id", tournament.id);
+      const { error } = await db.from("matches").insert(fullMatches);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-      draft.auditLog.unshift({
-        id: crypto.randomUUID(),
+      await db
+        .from("tournaments")
+        .update({ status: "active", seeding_method: method })
+        .eq("id", tournament.id);
+
+      await db.from("audit_log").insert({
         actor_id: profile.id,
         actor_role: profile.role,
         action: "tournament.bracket_generated",
@@ -210,8 +232,43 @@ export async function POST(request: NextRequest) {
         entity_id: tournament.id,
         reason: `Generated ${tournament.format} bracket (${fullMatches.length} matches)`,
         metadata: { seedingMethod: method, teams: seeded.length },
-        created_at: now,
       });
+    } else {
+      mutateLocalStore((draft) => {
+        seeded.forEach((st, idx) => {
+          const target = draft.teams.find((t) => t.id === st.id);
+          if (target) target.seed = idx + 1;
+        });
+        draft.matches = draft.matches.filter(
+          (m) => m.tournament_id !== tournament.id
+        );
+        draft.matches.push(...fullMatches);
+
+        const tRef = draft.tournaments.find((t) => t.id === tournament.id);
+        if (tRef) {
+          tRef.status = "active";
+          tRef.seeding_method = method;
+        }
+
+        draft.auditLog.unshift({
+          id: crypto.randomUUID(),
+          actor_id: profile.id,
+          actor_role: profile.role,
+          action: "tournament.bracket_generated",
+          entity_type: "tournament",
+          entity_id: tournament.id,
+          reason: `Generated ${tournament.format} bracket (${fullMatches.length} matches)`,
+          metadata: { seedingMethod: method, teams: seeded.length },
+          created_at: now,
+        });
+      });
+    }
+
+    const refreshedStore = await loadDatabaseState();
+    await sendMatchAssignmentEmails({
+      matches: fullMatches,
+      store: refreshedStore,
+      headerNote: `Official bracket generated for ${tournament.name}. Review your first-round match schedule below.`,
     });
 
     return NextResponse.json({

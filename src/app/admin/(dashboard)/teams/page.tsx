@@ -1,7 +1,7 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminProfile } from "@/lib/auth/guards";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { TeamsManager, type TeamWithRoster } from "@/components/admin/TeamsManager";
 
 async function AdminTeamsContent() {
@@ -10,7 +10,7 @@ async function AdminTeamsContent() {
     "super_admin",
     "college_coordinator",
   ]);
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   const scopedTeams =
     profile.role === "college_coordinator" && profile.college_id

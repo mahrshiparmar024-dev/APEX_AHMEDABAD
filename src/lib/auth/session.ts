@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { getSessionSecret } from "@/lib/security/crypto";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  isLocalFallbackAllowed,
+  isSupabaseConfigured,
+} from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { readLocalStore } from "@/lib/data/store";
 import type { Profile, UserRole } from "@/types/database";
@@ -73,6 +76,10 @@ export async function getCurrentProfile(): Promise<Profile | null> {
       .eq("id", user.id)
       .single();
     return (data as Profile | null) ?? null;
+  }
+
+  if (!isLocalFallbackAllowed()) {
+    return null;
   }
 
   const cookieStore = await cookies();

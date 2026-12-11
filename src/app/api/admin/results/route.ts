@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { mutateLocalStore, readLocalStore } from "@/lib/data/store";
+import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
+import { mutateLocalStore } from "@/lib/data/store";
 import { applyMatchAdvancementInMemory } from "@/lib/bracket/advancement";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import type { MapScore } from "@/types/database";
 
 export async function POST(request: NextRequest) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
   const profile = await getCurrentProfile();
   if (
     !profile ||
@@ -30,7 +38,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
   const match = store.matches.find((m) => m.id === body.matchId);
   if (!match) {
     return NextResponse.json({ error: "Match not found." }, { status: 404 });
@@ -54,6 +62,57 @@ export async function POST(request: NextRequest) {
       : null);
 
   const now = new Date().toISOString();
+
+  if (isSupabaseConfigured()) {
+    const db = await getSupabaseDbClient();
+    if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+
+    if (body.proofImageUrl) {
+      await db.from("match_proofs").insert({
+        match_id: match.id,
+        uploaded_by: profile.id,
+        image_url: body.proofImageUrl,
+        notes: body.proofNotes?.trim() || null,
+      });
+    }
+
+    if (body.finalize) {
+      const { error } = await db.rpc("advance_match_winner", {
+        p_match_id: match.id,
+        p_winner_id: inferredWinner,
+        p_score_a: scoreA,
+        p_score_b: scoreB,
+        p_map_scores: body.mapScores ?? [],
+        p_status: "completed",
+        p_actor_id: profile.id,
+        p_reason: "Result finalized by official",
+      });
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    } else {
+      const { error } = await db
+        .from("matches")
+        .update({
+          score_a: scoreA,
+          score_b: scoreB,
+          winner_id: inferredWinner,
+          map_scores: body.mapScores ?? [],
+          status: "awaiting_confirmation",
+          updated_at: now,
+        })
+        .eq("id", match.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+      await db.from("audit_log").insert({
+        actor_id: profile.id,
+        actor_role: profile.role,
+        action: "results.submitted_for_confirmation",
+        entity_type: "match",
+        entity_id: match.id,
+        metadata: { matchCode: match.match_code, scoreA, scoreB },
+      });
+    }
+    return NextResponse.json({ ok: true });
+  }
 
   mutateLocalStore((draft) => {
     if (body.proofImageUrl) {

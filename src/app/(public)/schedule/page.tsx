@@ -1,11 +1,11 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
-import { readLocalStore } from "@/lib/data/store";
+import { loadPublicLiveSnapshot } from "@/lib/data/repository";
 import { ScheduleClient } from "@/components/public/ScheduleClient";
 
 async function ScheduleContent() {
   await connection();
-  const store = readLocalStore();
+  const initial = await loadPublicLiveSnapshot();
 
   return (
     <section className="section-pad bg-[var(--bg)]">
@@ -24,19 +24,7 @@ async function ScheduleContent() {
           </span>
         </div>
 
-        <ScheduleClient
-          initial={{
-            games: store.games
-              .filter((g) => g.is_active)
-              .sort((a, b) => a.sort_order - b.sort_order),
-            colleges: store.colleges,
-            teams: store.teams.filter((t) => t.status !== "draft"),
-            tournaments: store.tournaments,
-            matches: store.matches,
-            matchProofs: store.matchProofs,
-            announcements: store.announcements,
-          }}
-        />
+        <ScheduleClient initial={initial} />
       </div>
     </section>
   );

@@ -6,12 +6,20 @@ import {
   SESSION_TIMEOUT_SECONDS,
 } from "@/lib/auth/session";
 import { mutateLocalStore, readLocalStore } from "@/lib/data/store";
-import { checkRateLimit } from "@/lib/security/rateLimit";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { checkRateLimitAsync } from "@/lib/security/rateLimit";
+import { getClientAddress } from "@/lib/security/request";
+import { hashPassword, verifyPassword } from "@/lib/security/password";
+import {
+  isSupabaseConfigured,
+  requireSupabaseProductionResponse,
+} from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for") ?? "local";
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
+
+  const ip = getClientAddress(request);
   const body = (await request.json().catch(() => null)) as
     | { email?: string; password?: string }
     | null;
@@ -26,7 +34,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const rate = checkRateLimit(`admin-login:${ip}:${email}`, 5, 15 * 60 * 1000);
+  const rate = await checkRateLimitAsync(`admin-login:${ip}:${email}`, 5, 15 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(
       {
@@ -80,7 +88,10 @@ export async function POST(request: NextRequest) {
   );
   const expectedPassword = store.localPasswords[email];
 
-  if (!profile || !expectedPassword || expectedPassword !== password) {
+  const validPassword =
+    Boolean(profile && expectedPassword) &&
+    (verifyPassword(password, expectedPassword) || expectedPassword === password);
+  if (!profile || !expectedPassword || !validPassword) {
     return NextResponse.json(
       { error: "Invalid email or password." },
       { status: 401 }
@@ -95,6 +106,9 @@ export async function POST(request: NextRequest) {
   }
 
   mutateLocalStore((draft) => {
+    if (expectedPassword === password) {
+      draft.localPasswords[email] = hashPassword(password);
+    }
     const target = draft.profiles.find((p) => p.id === profile.id);
     if (target) target.last_active_at = new Date().toISOString();
     draft.auditLog.unshift({

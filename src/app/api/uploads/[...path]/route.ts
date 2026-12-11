@@ -18,7 +18,7 @@ export async function GET(
   context: { params: Promise<{ path: string[] }> }
 ) {
   const { path: segments } = await context.params;
-  if (!segments || segments.length < 3) {
+  if (!segments || segments.length !== 3) {
     return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
   }
 
@@ -38,14 +38,20 @@ export async function GET(
     }
     const isOwner = profile.id === ownerId;
     const isSuperAdmin = profile.role === "super_admin";
-    const isCoordinator =
-      profile.role === "college_coordinator" &&
-      Boolean(
-        readLocalStore().teams.some(
-          (t) =>
-            t.captain_id === ownerId && t.college_id === profile.college_id
-        )
-      );
+    let isCoordinator = false;
+    if (profile.role === "college_coordinator") {
+      if (isSupabaseConfigured()) {
+        const admin = createAdminSupabaseClient();
+        const { data: teams } = admin
+          ? await admin.from("teams").select("id").eq("captain_id", ownerId).eq("college_id", profile.college_id)
+          : { data: [] };
+        isCoordinator = Boolean(teams?.length);
+      } else {
+        isCoordinator = readLocalStore().teams.some(
+          (t) => t.captain_id === ownerId && t.college_id === profile.college_id
+        );
+      }
+    }
 
     if (!isOwner && !isSuperAdmin && !isCoordinator) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

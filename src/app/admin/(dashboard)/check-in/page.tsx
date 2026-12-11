@@ -1,13 +1,13 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminProfile } from "@/lib/auth/guards";
-import { readLocalStore } from "@/lib/data/store";
+import { loadDatabaseState } from "@/lib/data/repository";
 import { CheckInManagerClient } from "@/components/admin/CheckInManagerClient";
 
 async function AdminCheckInContent() {
   await connection();
   const profile = await requireAdminProfile(["super_admin", "referee"]);
-  const store = readLocalStore();
+  const store = await loadDatabaseState();
 
   const scopedMatches =
     profile.role === "referee"

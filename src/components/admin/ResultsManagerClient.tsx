@@ -55,6 +55,7 @@ export function ResultsManagerClient({
     const form = new FormData();
     form.append("file", file);
     form.append("bucket", "match-proofs");
+    if (activeMatch) form.append("matchId", activeMatch.id);
     const res = await fetch("/api/upload", { method: "POST", body: form });
     const data = await res.json();
     if (!res.ok) {

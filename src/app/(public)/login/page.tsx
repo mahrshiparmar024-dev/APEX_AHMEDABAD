@@ -75,8 +75,9 @@ export default function CaptainLoginPage() {
             CAPTAIN SIGN IN
           </h1>
           <p className="text-[16px] text-[var(--muted)] mt-2">
-            Verify your college email via one-time passcode to check registration
-            status, complete match check-in, or reveal room credentials.
+            Verify your personal Gmail or college email via one-time passcode to
+            check registration status, complete match check-in, or reveal room
+            credentials.
           </p>
         </div>
 
@@ -84,14 +85,14 @@ export default function CaptainLoginPage() {
           {step === "email" ? (
             <form onSubmit={handleSend} className="flex flex-col gap-5">
               <Input
-                label="College Email"
+                label="Captain Email / Gmail"
                 type="email"
                 required
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 error={error ?? undefined}
-                helperText="Use the captain email registered for your squad."
+                helperText="Use your personal Gmail or college email registered for your squad."
               />
               <Button type="submit" loading={loading} fullWidth>
                 <KeyRound className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />

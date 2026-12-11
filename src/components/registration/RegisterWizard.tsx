@@ -47,6 +47,24 @@ function createBlankPlayer(isCaptain: boolean, isSubstitute: boolean): PlayerInp
   };
 }
 
+function syncRosterToGame(prev: PlayerInput[], game?: Game): PlayerInput[] {
+  if (!game) return prev;
+  const startersNeeded = game.team_size;
+  const existingStarters = prev.filter((p) => !p.is_substitute);
+  const existingSubs = prev
+    .filter((p) => p.is_substitute)
+    .slice(0, game.subs_allowed);
+
+  const nextStarters: PlayerInput[] = Array.from(
+    { length: startersNeeded },
+    (_, idx) =>
+      existingStarters[idx]
+        ? { ...existingStarters[idx], is_captain: idx === 0, is_substitute: false }
+        : createBlankPlayer(idx === 0, false)
+  );
+  return [...nextStarters, ...existingSubs];
+}
+
 export function RegisterWizard({
   colleges,
   games,
@@ -65,7 +83,10 @@ export function RegisterWizard({
   const [teamTag, setTeamTag] = useState("");
   const [collegeId, setCollegeId] = useState(colleges[0]?.id ?? "");
   const [gameId, setGameId] = useState(games[0]?.id ?? "");
-  const [players, setPlayers] = useState<PlayerInput[]>([]);
+  const [prevGameId, setPrevGameId] = useState(gameId);
+  const [players, setPlayers] = useState<PlayerInput[]>(() =>
+    syncRosterToGame([], games[0])
+  );
   const [docMeta, setDocMeta] = useState<Record<number, UploadedFileMeta>>({});
   const [consent, setConsent] = useState(false);
 
@@ -100,45 +121,93 @@ export function RegisterWizard({
     [colleges, collegeId]
   );
 
-  // Initialize roster slots when game changes or on first load
-  useEffect(() => {
-    if (!selectedGame) return;
-    setPlayers((prev) => {
-      const startersNeeded = selectedGame.team_size;
-      const existingStarters = prev.filter((p) => !p.is_substitute);
-      const existingSubs = prev
-        .filter((p) => p.is_substitute)
-        .slice(0, selectedGame.subs_allowed);
-
-      const nextStarters: PlayerInput[] = Array.from(
-        { length: startersNeeded },
-        (_, idx) =>
-          existingStarters[idx]
-            ? { ...existingStarters[idx], is_captain: idx === 0, is_substitute: false }
-            : createBlankPlayer(idx === 0, false)
-      );
-      return [...nextStarters, ...existingSubs];
-    });
-  }, [selectedGame]);
+  if (gameId !== prevGameId) {
+    setPrevGameId(gameId);
+    if (selectedGame) {
+      setPlayers((prev) => syncRosterToGame(prev, selectedGame));
+    }
+  }
 
   // Restore local draft on mount
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(LOCAL_DRAFT_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed.teamName) setTeamName(parsed.teamName);
-      if (parsed.teamTag) setTeamTag(parsed.teamTag);
-      if (parsed.collegeId) setCollegeId(parsed.collegeId);
-      if (parsed.gameId) setGameId(parsed.gameId);
-      if (Array.isArray(parsed.players) && parsed.players.length > 0) {
-        setPlayers(parsed.players);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const raw = localStorage.getItem(LOCAL_DRAFT_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.teamName) setTeamName(parsed.teamName);
+        if (parsed.teamTag) setTeamTag(parsed.teamTag);
+        if (parsed.collegeId) setCollegeId(parsed.collegeId);
+        if (parsed.gameId) setGameId(parsed.gameId);
+        if (Array.isArray(parsed.players) && parsed.players.length > 0) {
+          const targetGame = games.find((g) => g.id === parsed.gameId) ?? games[0];
+          setPlayers(syncRosterToGame(parsed.players, targetGame));
+        }
+        if (parsed.teamId) setTeamId(parsed.teamId);
+      } catch {
+        // Ignore corrupt local draft
       }
-      if (parsed.teamId) setTeamId(parsed.teamId);
-    } catch {
-      // Ignore corrupt local draft
-    }
-  }, []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [games]);
+
+  // Restore database draft if captain already has an active session
+  useEffect(() => {
+    if (!initialVerifiedEmail) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/register/draft");
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!data.team || cancelled) return;
+        const hasLocalTeam = (() => {
+          try {
+            const raw = localStorage.getItem(LOCAL_DRAFT_KEY);
+            if (!raw) return false;
+            const parsed = JSON.parse(raw);
+            return Boolean(parsed?.teamName?.trim());
+          } catch {
+            return false;
+          }
+        })();
+        if (!hasLocalTeam) {
+          setTeamId(data.team.id);
+          setTeamName(data.team.name ?? "");
+          setTeamTag(data.team.tag ?? "");
+          if (data.team.college_id) setCollegeId(data.team.college_id);
+          if (data.team.game_id) setGameId(data.team.game_id);
+          setConsent(Boolean(data.team.consent_accepted));
+          if (Array.isArray(data.players) && data.players.length > 0) {
+            setPlayers(
+              data.players.map((p: PlayerInput) => ({
+                is_captain: Boolean(p.is_captain),
+                is_substitute: Boolean(p.is_substitute),
+                full_name: p.full_name ?? "",
+                ingame_name: p.ingame_name ?? "",
+                ingame_id: p.ingame_id ?? "",
+                phone: p.phone ?? "",
+                email: p.email ?? "",
+                id_doc_url: p.id_doc_url ?? null,
+              }))
+            );
+          }
+          if (typeof data.team.draft_step === "number") {
+            setStep(Math.min(4, Math.max(1, data.team.draft_step)));
+          }
+        }
+      } catch {
+        // Ignore network errors while restoring draft
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialVerifiedEmail]);
 
   // Persist local draft
   useEffect(() => {
@@ -176,12 +245,7 @@ export function RegisterWizard({
     return () => clearTimeout(timer);
   }, [teamName, collegeId, gameId, teamId]);
 
-  // Sync captain email default to OTP input
-  useEffect(() => {
-    if (!otpEmail && players[0]?.email) {
-      setOtpEmail(players[0].email);
-    }
-  }, [players, otpEmail]);
+  // Sync captain email default lazily via input value without an effect
 
   const autosaveToDatabase = async (nextStep: number) => {
     if (!verifiedEmail || !teamName.trim() || !collegeId || !gameId) return;
@@ -205,6 +269,18 @@ export function RegisterWizard({
       if (res.ok) {
         const data = await res.json();
         if (data.team?.id) setTeamId(data.team.id);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 403 && players.some((p) => p.id_doc_url)) {
+          setPlayers((prev) => prev.map((p) => ({ ...p, id_doc_url: null })));
+          setDocMeta({});
+          pushToast({
+            type: "error",
+            title: "Previous ID uploads cleared",
+            description:
+              data.error ?? "Please re-upload College IDs using this verified captain session.",
+          });
+        }
       }
     } finally {
       setSavingDraft(false);
@@ -264,6 +340,14 @@ export function RegisterWizard({
   };
 
   const handleUploadFile = async (playerIdx: number, file: File, previewUrl?: string) => {
+    if (!verifiedEmail) {
+      pushToast({
+        type: "error",
+        title: "Verify captain email first",
+        description: "Complete the 6-digit OTP verification above before uploading College IDs.",
+      });
+      return;
+    }
     const form = new FormData();
     form.append("file", file);
     form.append("bucket", "player-ids");
@@ -294,6 +378,14 @@ export function RegisterWizard({
   };
 
   const handleBatchUpload = async (file: File, previewUrl?: string) => {
+    if (!verifiedEmail) {
+      pushToast({
+        type: "error",
+        title: "Verify captain email first",
+        description: "Complete the 6-digit OTP verification above before uploading College IDs.",
+      });
+      return;
+    }
     const form = new FormData();
     form.append("file", file);
     form.append("bucket", "player-ids");
@@ -596,7 +688,7 @@ export function RegisterWizard({
                     onChange={(e) => updatePlayer(idx, "phone", e.target.value)}
                   />
                   <Input
-                    label="College Email"
+                    label="Email / Gmail"
                     type="email"
                     required
                     value={p.email}
@@ -645,9 +737,9 @@ export function RegisterWizard({
             {!verifiedEmail && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
                 <Input
-                  label="Captain College Email"
+                  label="Captain Email / Gmail (Personal or College)"
                   type="email"
-                  value={otpEmail}
+                  value={otpEmail || players[0]?.email || ""}
                   onChange={(e) => setOtpEmail(e.target.value)}
                 />
                 {otpSent ? (
@@ -673,11 +765,24 @@ export function RegisterWizard({
             )}
           </div>
 
+          {!verifiedEmail && (
+            <div
+              role="status"
+              className="bg-[var(--surface-2)] border border-[var(--warning)] rounded-[var(--radius-sm)] p-4 flex items-center gap-3 text-[13px] text-[var(--warning)]"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span>
+                Verify your captain email via OTP above to unlock College ID uploads and cloud draft autosave.
+              </span>
+            </div>
+          )}
+
           {/* Batch Upload Option */}
           <div className="bg-[var(--surface-2)] border border-[var(--border)] rounded-[var(--radius-sm)] p-4">
             <FileUploader
               label="Optional: Upload Combined College ID Sheet (Applies to All Players)"
               helperText="Upload 1 merged PDF or ID sheet (max 5MB) to attach to all players, or upload individually below."
+              disabled={!verifiedEmail}
               onFileSelect={(file, preview) => handleBatchUpload(file, preview)}
             />
           </div>
@@ -699,6 +804,7 @@ export function RegisterWizard({
                 </div>
                 <FileUploader
                   label="College ID Card"
+                  disabled={!verifiedEmail}
                   value={
                     docMeta[idx] ??
                     (p.id_doc_url

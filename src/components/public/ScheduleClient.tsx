@@ -128,7 +128,7 @@ export function ScheduleClient({
                       {m.match_code}
                     </span>
                     <span className="font-mono-tabular text-[12px] text-[var(--muted)]">
-                      {gameName} // ROUND {m.round}
+                      {gameName} {"//"} ROUND {m.round}
                     </span>
                     <StatusPill status={m.status} />
                   </div>
