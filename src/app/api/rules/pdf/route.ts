@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { loadDatabaseState } from "@/lib/data/repository";
+import { requireSupabaseProductionResponse } from "@/lib/supabase/config";
 
 function escapePdfText(text: string): string {
   return text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
@@ -40,6 +41,9 @@ function buildMinimalPdf(lines: string[]): Uint8Array {
 }
 
 export async function GET() {
+  await connection();
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
   const { settings, games } = await loadDatabaseState();
   const lines = [
     `${settings.name} - OFFICIAL RULEBOOK`,

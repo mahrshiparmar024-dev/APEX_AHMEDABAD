@@ -8,12 +8,11 @@ export function isSupabaseConfigured(): boolean {
 }
 
 export function isLocalFallbackAllowed(): boolean {
-  if (process.env.ALLOW_LOCAL_FALLBACK === "true") return true;
   return process.env.NODE_ENV !== "production";
 }
 
 export function requireSupabaseProductionResponse(): NextResponse | null {
-  if (!isSupabaseConfigured() && !isLocalFallbackAllowed()) {
+  if ((!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) && !isLocalFallbackAllowed()) {
     return NextResponse.json(
       { error: "Supabase database and auth must be configured in production." },
       { status: 503 }

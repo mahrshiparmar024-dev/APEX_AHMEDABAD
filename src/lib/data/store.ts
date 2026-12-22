@@ -1,3 +1,4 @@
+import { isLocalFallbackAllowed } from "@/lib/supabase/config";
 import fs from "node:fs";
 import path from "node:path";
 import { createSeedDatabaseState, type SeedDatabaseState } from "./seedData";
@@ -8,6 +9,7 @@ const DB_FILE = path.join(DATA_DIR, "tournament-db.json");
 let fallbackMemoryState: SeedDatabaseState | null = null;
 
 export function readLocalStore(): SeedDatabaseState {
+  if (!isLocalFallbackAllowed()) throw new Error("Local demo storage is disabled in production.");
   try {
     if (fs.existsSync(DB_FILE)) {
       const raw = fs.readFileSync(DB_FILE, "utf8");

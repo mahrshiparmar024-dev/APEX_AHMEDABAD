@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import type {
   Announcement,
   College,
@@ -46,41 +45,8 @@ export function useLiveTournamentData(initial: LiveTournamentSnapshot) {
       }
     };
 
-    const supabase = createBrowserSupabaseClient();
-    if (supabase) {
-      const channel = supabase
-        .channel("public-tournament-live")
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "matches" },
-          refresh
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "teams" },
-          refresh
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "match_proofs" },
-          refresh
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "announcements" },
-          refresh
-        )
-        .subscribe((status) => {
-          if (active) setLiveConnected(status === "SUBSCRIBED");
-        });
-
-      return () => {
-        active = false;
-        supabase.removeChannel(channel);
-      };
-    }
-
-    // Local fallback polling mode
+    // Poll the server projection; raw database change payloads can contain private columns.
+    // Refresh public tournament data
     queueMicrotask(() => {
       if (active) setLiveConnected(true);
     });

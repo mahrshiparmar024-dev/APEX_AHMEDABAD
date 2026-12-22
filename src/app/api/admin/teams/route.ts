@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { loadDatabaseState, getSupabaseDbClient } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { dispatchReleasedRoomCredentials } from "@/lib/notifications/matchEmails";
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (
     !profile ||
     (profile.role !== "super_admin" && profile.role !== "college_coordinator")
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = (await request.json().catch(() => null)) as TeamsMutationBody | null;
+  const body = (await readValidatedJson(request, "admin/teams")) as TeamsMutationBody | null;
   if (!body || !body.teamId) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
@@ -74,6 +75,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (isSupabaseConfigured()) {
+    const db = await getSupabaseDbClient();
+    if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    const { error } = await db.rpc("team_admin_action", { p_actor_id: profile.id, p_body: body });
+    if (error) return NextResponse.json({ error: "Team action could not be applied; check scope and current roster." }, { status: 409 });
+    if (body.action === "verify_all_uploaded" || (body.action === "toggle_verify" && body.verified))
+      await dispatchReleasedRoomCredentials({ store: await loadDatabaseState(), onlyTeamId: body.teamId });
+    return NextResponse.json({ ok: true });
+  }
   const now = new Date().toISOString();
 
   if (body.action === "toggle_verify") {
@@ -90,32 +100,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      const { error } = await db
-        .from("players")
-        .update({ verified: body.verified })
-        .eq("id", body.playerId)
-        .eq("team_id", body.teamId);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "player.verify_toggled",
-        entity_type: "player",
-        entity_id: body.playerId,
-        reason: `Set verified=${body.verified}`,
-        metadata: { teamId: body.teamId },
-      });
-      if (body.verified) {
-        await dispatchReleasedRoomCredentials({
-          store: await loadDatabaseState(),
-          onlyTeamId: body.teamId,
-        });
-      }
-      return NextResponse.json({ ok: true });
-    }
+
 
     mutateLocalStore((draft) => {
       const p = draft.players.find(
@@ -152,29 +137,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      const { error } = await db
-        .from("players")
-        .update({ verified: true })
-        .eq("team_id", body.teamId);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "team.verify_all_ids",
-        entity_type: "team",
-        entity_id: body.teamId,
-        reason: `Verified all ${roster.length} uploaded College IDs`,
-        metadata: { teamName: team.name },
-      });
-      await dispatchReleasedRoomCredentials({
-        store: await loadDatabaseState(),
-        onlyTeamId: body.teamId,
-      });
-      return NextResponse.json({ ok: true });
-    }
+
 
     mutateLocalStore((draft) => {
       draft.players
@@ -216,42 +179,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Player not found." }, { status: 404 });
     }
 
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      const { error } = await db
-        .from("players")
-        .update({
-          full_name: body.full_name.trim(),
-          ingame_name: body.ingame_name.trim(),
-          ingame_id: body.ingame_id.trim(),
-          phone: body.phone.trim(),
-          email: body.email.trim().toLowerCase(),
-        })
-        .eq("id", body.playerId)
-        .eq("team_id", body.teamId);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "team.player_replaced",
-        entity_type: "player",
-        entity_id: body.playerId,
-        reason: body.reason.trim(),
-        metadata: {
-          teamId: body.teamId,
-          previousIgn: previous.ingame_name,
-          nextIgn: body.ingame_name.trim(),
-        },
-      });
-      return NextResponse.json({ ok: true });
-    }
+
 
     mutateLocalStore((draft) => {
       const p = draft.players.find(
         (x) => x.id === body.playerId && x.team_id === body.teamId
       );
       if (!p) return;
+      p.verified = false;
+      p.id_doc_url = null;
       p.full_name = body.full_name.trim();
       p.ingame_name = body.ingame_name.trim();
       p.ingame_id = body.ingame_id.trim();
@@ -286,50 +222,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
 
-      const { error } = await db
-        .from("teams")
-        .update({
-          status: "disqualified",
-          reject_reason: body.reason.trim(),
-          updated_at: now,
-        })
-        .eq("id", body.teamId);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-
-      const affected = store.matches.filter(
-        (m) =>
-          ["scheduled", "check_in", "live"].includes(m.status) &&
-          (m.team_a_id === body.teamId || m.team_b_id === body.teamId)
-      );
-      for (const m of affected) {
-        const opponentId = m.team_a_id === body.teamId ? m.team_b_id : m.team_a_id;
-        await db.rpc("advance_match_winner", {
-          p_match_id: m.id,
-          p_winner_id: opponentId,
-          p_score_a: opponentId === m.team_a_id ? 1 : 0,
-          p_score_b: opponentId === m.team_b_id ? 1 : 0,
-          p_map_scores: [],
-          p_status: "forfeit",
-          p_actor_id: profile.id,
-          p_reason: `Team disqualified: ${body.reason.trim()}`,
-        });
-      }
-
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "team.disqualified",
-        entity_type: "team",
-        entity_id: body.teamId,
-        reason: body.reason.trim(),
-        metadata: { teamName: team.name },
-      });
-      return NextResponse.json({ ok: true });
-    }
 
     mutateLocalStore((draft) => {
       const t = draft.teams.find((x) => x.id === body.teamId);

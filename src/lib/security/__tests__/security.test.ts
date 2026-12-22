@@ -166,7 +166,7 @@ describe("Security Helpers & Roster Verification", () => {
     ).toBe(false);
   });
 
-  it("fails closed for local fallback in production unless explicitly enabled", () => {
+  it("disables local fallback in production even when explicitly enabled", () => {
     const origNodeEnv = process.env.NODE_ENV;
     const origAllow = process.env.ALLOW_LOCAL_FALLBACK;
     try {
@@ -175,7 +175,7 @@ describe("Security Helpers & Roster Verification", () => {
       expect(isLocalFallbackAllowed()).toBe(false);
 
       process.env.ALLOW_LOCAL_FALLBACK = "true";
-      expect(isLocalFallbackAllowed()).toBe(true);
+      expect(isLocalFallbackAllowed()).toBe(false);
     } finally {
       (process.env as Record<string, string | undefined>).NODE_ENV = origNodeEnv;
       if (origAllow === undefined) delete process.env.ALLOW_LOCAL_FALLBACK;

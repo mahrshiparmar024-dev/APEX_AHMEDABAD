@@ -1,0 +1,209 @@
+﻿Case ID,Test file,Scenario,Result,Assertions
+TC-001,src/components/ui/__tests__/Countdown.test.tsx,"Countdown rendering and hydration splits the remaining duration into days, hours, minutes and seconds",passed,Expected behavior and assertions are in the named test.
+TC-002,src/components/ui/__tests__/Countdown.test.tsx,Countdown rendering and hydration clamps past and invalid dates to a stable expired state,passed,Expected behavior and assertions are in the named test.
+TC-003,src/components/ui/__tests__/Countdown.test.tsx,Countdown rendering and hydration renders the same snapshot even when the browser clock has advanced,passed,Expected behavior and assertions are in the named test.
+TC-004,src/components/ui/__tests__/Countdown.test.tsx,Countdown rendering and hydration renders deterministic placeholders without an initial server clock,passed,Expected behavior and assertions are in the named test.
+TC-005,src/components/ui/__tests__/Countdown.test.tsx,Countdown rendering and hydration hydrates delayed HTML without a recoverable mismatch,passed,Expected behavior and assertions are in the named test.
+TC-006,src/components/ui/__tests__/Countdown.test.tsx,Countdown rendering and hydration updates the live seconds after hydration,passed,Expected behavior and assertions are in the named test.
+TC-007,src/components/ui/__tests__/Countdown.test.tsx,Countdown rendering and hydration cleans up its interval when unmounted,passed,Expected behavior and assertions are in the named test.
+TC-008,src/components/ui/__tests__/Countdown.test.tsx,Countdown rendering and hydration recalculates when a changed deadline reaches the next tick,passed,Expected behavior and assertions are in the named test.
+TC-009,src/lib/bracket/__tests__/engine.test.ts,Tournament & Bracket Engine builds standard symmetric seed order and Single Elimination with top-seed byes,passed,Expected behavior and assertions are in the named test.
+TC-010,src/lib/bracket/__tests__/engine.test.ts,"Tournament & Bracket Engine generates Double Elimination with winners, losers, GF1 and GF2 bracket reset",passed,Expected behavior and assertions are in the named test.
+TC-011,src/lib/bracket/__tests__/engine.test.ts,Tournament & Bracket Engine generates Round Robin via circle method and ranks with H2H + score diff tiebreakers,passed,Expected behavior and assertions are in the named test.
+TC-012,src/lib/bracket/__tests__/engine.test.ts,Tournament & Bracket Engine detects overlapping team slots and referee double-booking,passed,Expected behavior and assertions are in the named test.
+TC-013,src/lib/bracket/__tests__/engine.test.ts,Tournament & Bracket Engine advances winners atomically and auto-forfeits missed check-ins past cutoff,passed,Expected behavior and assertions are in the named test.
+TC-014,src/lib/registration/__tests__/validation.test.ts,Registration Validation & Duplicate Detection enforces unique team name per game (ignoring rejected teams) and 1 team per college per game,passed,Expected behavior and assertions are in the named test.
+TC-015,src/lib/registration/__tests__/validation.test.ts,Registration Validation & Duplicate Detection validates roster starter/sub counts and rejects duplicate IGN IDs,passed,Expected behavior and assertions are in the named test.
+TC-016,src/lib/registration/__tests__/validation.test.ts,Registration Validation & Duplicate Detection detects cross-team duplicate players by ingame_id or email,passed,Expected behavior and assertions are in the named test.
+TC-017,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 0,passed,Expected behavior and assertions are in the named test.
+TC-018,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 1,passed,Expected behavior and assertions are in the named test.
+TC-019,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 2,passed,Expected behavior and assertions are in the named test.
+TC-020,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 3,passed,Expected behavior and assertions are in the named test.
+TC-021,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 4,passed,Expected behavior and assertions are in the named test.
+TC-022,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 5,passed,Expected behavior and assertions are in the named test.
+TC-023,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 6,passed,Expected behavior and assertions are in the named test.
+TC-024,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed login payload 7,passed,Expected behavior and assertions are in the named test.
+TC-025,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for auth/admin-login,passed,Expected behavior and assertions are in the named test.
+TC-026,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for auth/captain-otp,passed,Expected behavior and assertions are in the named test.
+TC-027,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for auth/change-password,passed,Expected behavior and assertions are in the named test.
+TC-028,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for register/draft,passed,Expected behavior and assertions are in the named test.
+TC-029,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for rooms,passed,Expected behavior and assertions are in the named test.
+TC-030,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for matches/captain-action,passed,Expected behavior and assertions are in the named test.
+TC-031,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for support,passed,Expected behavior and assertions are in the named test.
+TC-032,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/results,passed,Expected behavior and assertions are in the named test.
+TC-033,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/schedule,passed,Expected behavior and assertions are in the named test.
+TC-034,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/check-in,passed,Expected behavior and assertions are in the named test.
+TC-035,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/registrations,passed,Expected behavior and assertions are in the named test.
+TC-036,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/teams,passed,Expected behavior and assertions are in the named test.
+TC-037,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/tournaments,passed,Expected behavior and assertions are in the named test.
+TC-038,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/brackets,passed,Expected behavior and assertions are in the named test.
+TC-039,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for disputes,passed,Expected behavior and assertions are in the named test.
+TC-040,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/settings,passed,Expected behavior and assertions are in the named test.
+TC-041,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects empty body for admin/announcements,passed,Expected behavior and assertions are in the named test.
+TC-042,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects browser origin https://evil.test,passed,Expected behavior and assertions are in the named test.
+TC-043,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects browser origin null,passed,Expected behavior and assertions are in the named test.
+TC-044,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects browser origin https://sub.apex.test,passed,Expected behavior and assertions are in the named test.
+TC-045,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects browser origin http://apex.test,passed,Expected behavior and assertions are in the named test.
+TC-046,src/lib/security/__tests__/boundaries.test.ts,Request boundaries accepts exact origin,passed,Expected behavior and assertions are in the named test.
+TC-047,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects cross-site fetch metadata with no Origin,passed,Expected behavior and assertions are in the named test.
+TC-048,src/lib/security/__tests__/boundaries.test.ts,Request boundaries accepts server clients without browser origin,passed,Expected behavior and assertions are in the named test.
+TC-049,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects malformed JSON,passed,Expected behavior and assertions are in the named test.
+TC-050,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects form encoded JSON,passed,Expected behavior and assertions are in the named test.
+TC-051,src/lib/security/__tests__/boundaries.test.ts,Request boundaries bounds streamed JSON bodies without Content-Length,passed,Expected behavior and assertions are in the named test.
+TC-052,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects invalid result score -1,passed,Expected behavior and assertions are in the named test.
+TC-053,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects invalid result score 0.5,passed,Expected behavior and assertions are in the named test.
+TC-054,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects invalid result score 10001,passed,Expected behavior and assertions are in the named test.
+TC-055,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects invalid result score 2,passed,Expected behavior and assertions are in the named test.
+TC-056,src/lib/security/__tests__/boundaries.test.ts,Request boundaries rejects invalid result score null,passed,Expected behavior and assertions are in the named test.
+TC-057,src/lib/security/__tests__/boundaries.test.ts,Request boundaries requires a six digit OTP: 99999,passed,Expected behavior and assertions are in the named test.
+TC-058,src/lib/security/__tests__/boundaries.test.ts,Request boundaries requires a six digit OTP: 1234567,passed,Expected behavior and assertions are in the named test.
+TC-059,src/lib/security/__tests__/boundaries.test.ts,Request boundaries requires a six digit OTP: abcdef,passed,Expected behavior and assertions are in the named test.
+TC-060,src/lib/security/__tests__/boundaries.test.ts,Request boundaries requires a six digit OTP: ,passed,Expected behavior and assertions are in the named test.
+TC-061,src/lib/security/__tests__/boundaries.test.ts,Request boundaries requires a six digit OTP: 123456,passed,Expected behavior and assertions are in the named test.
+TC-062,src/lib/security/__tests__/boundaries.test.ts,Request boundaries strips untrusted server fields,passed,Expected behavior and assertions are in the named test.
+TC-063,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries team scope captain owner null,passed,Expected behavior and assertions are in the named test.
+TC-064,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries team scope captain other null,passed,Expected behavior and assertions are in the named test.
+TC-065,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries team scope super_admin other null,passed,Expected behavior and assertions are in the named test.
+TC-066,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries team scope referee other null,passed,Expected behavior and assertions are in the named test.
+TC-067,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries team scope college_coordinator other college,passed,Expected behavior and assertions are in the named test.
+TC-068,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries team scope college_coordinator other different,passed,Expected behavior and assertions are in the named test.
+TC-069,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries team scope college_coordinator other null,passed,Expected behavior and assertions are in the named test.
+TC-070,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries rejects unowned/invalid document https://evil.test/a.pdf,passed,Expected behavior and assertions are in the named test.
+TC-071,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries rejects unowned/invalid document /api/uploads/player-ids/other/id.pdf,passed,Expected behavior and assertions are in the named test.
+TC-072,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries rejects unowned/invalid document /api/uploads/player-ids/owner/../other/id.pdf,passed,Expected behavior and assertions are in the named test.
+TC-073,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries rejects unowned/invalid document /api/uploads/player-ids/owner/a.svg,passed,Expected behavior and assertions are in the named test.
+TC-074,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries rejects unowned/invalid document /api/uploads/player-ids/owner/a.pdf?x=1,passed,Expected behavior and assertions are in the named test.
+TC-075,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries accepts document boundary null,passed,Expected behavior and assertions are in the named test.
+TC-076,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries accepts document boundary /api/uploads/player-ids/owner/a.pdf,passed,Expected behavior and assertions are in the named test.
+TC-077,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries accepts document boundary /api/uploads/player-ids/owner/a.png,passed,Expected behavior and assertions are in the named test.
+TC-078,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries accepts document boundary /api/uploads/player-ids/owner/a.jpg,passed,Expected behavior and assertions are in the named test.
+TC-079,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries cannot reopen completed by captain check-in,passed,Expected behavior and assertions are in the named test.
+TC-080,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries cannot reopen forfeit by captain check-in,passed,Expected behavior and assertions are in the named test.
+TC-081,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries cannot reopen disputed by captain check-in,passed,Expected behavior and assertions are in the named test.
+TC-082,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries cannot reopen live by captain check-in,passed,Expected behavior and assertions are in the named test.
+TC-083,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries cannot reopen awaiting_confirmation by captain check-in,passed,Expected behavior and assertions are in the named test.
+TC-084,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries enforces check-in boundary offset -1,passed,Expected behavior and assertions are in the named test.
+TC-085,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries enforces check-in boundary offset 0,passed,Expected behavior and assertions are in the named test.
+TC-086,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries enforces check-in boundary offset 60000,passed,Expected behavior and assertions are in the named test.
+TC-087,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries enforces check-in boundary offset 900000,passed,Expected behavior and assertions are in the named test.
+TC-088,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries enforces check-in boundary offset 900001,passed,Expected behavior and assertions are in the named test.
+TC-089,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries cannot confirm a result before an official submits it,passed,Expected behavior and assertions are in the named test.
+TC-090,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries cannot confirm an empty result,passed,Expected behavior and assertions are in the named test.
+TC-091,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries accepts a valid pending result,passed,Expected behavior and assertions are in the named test.
+TC-092,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries result integrity 2/1/a,passed,Expected behavior and assertions are in the named test.
+TC-093,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries result integrity 1/2/b,passed,Expected behavior and assertions are in the named test.
+TC-094,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries result integrity 2/2/a,passed,Expected behavior and assertions are in the named test.
+TC-095,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries result integrity 2/1/b,passed,Expected behavior and assertions are in the named test.
+TC-096,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries result integrity 2/1/other,passed,Expected behavior and assertions are in the named test.
+TC-097,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries result integrity -1/2/b,passed,Expected behavior and assertions are in the named test.
+TC-098,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries result integrity 0.1/2/b,passed,Expected behavior and assertions are in the named test.
+TC-099,src/lib/security/__tests__/boundaries.test.ts,Team scope and workflow boundaries excludes drafts and private data from every public snapshot,passed,Expected behavior and assertions are in the named test.
+TC-100,src/lib/security/__tests__/boundaries.test.ts,"Exports and availability neutralizes spreadsheet expression =SUM(1,2)",passed,Expected behavior and assertions are in the named test.
+TC-101,src/lib/security/__tests__/boundaries.test.ts,Exports and availability neutralizes spreadsheet expression +cmd,passed,Expected behavior and assertions are in the named test.
+TC-102,src/lib/security/__tests__/boundaries.test.ts,Exports and availability neutralizes spreadsheet expression -cmd,passed,Expected behavior and assertions are in the named test.
+TC-103,src/lib/security/__tests__/boundaries.test.ts,Exports and availability neutralizes spreadsheet expression @cmd,passed,Expected behavior and assertions are in the named test.
+TC-104,src/lib/security/__tests__/boundaries.test.ts,Exports and availability neutralizes spreadsheet expression   =cmd,passed,Expected behavior and assertions are in the named test.
+TC-105,src/lib/security/__tests__/boundaries.test.ts,Exports and availability neutralizes spreadsheet expression \tcmd,passed,Expected behavior and assertions are in the named test.
+TC-106,src/lib/security/__tests__/boundaries.test.ts,Exports and availability neutralizes spreadsheet expression \rcmd,passed,Expected behavior and assertions are in the named test.
+TC-107,src/lib/security/__tests__/boundaries.test.ts,Exports and availability escapes CSV quotes and line breaks,passed,Expected behavior and assertions are in the named test.
+TC-108,src/lib/security/__tests__/boundaries.test.ts,Exports and availability escapes calendar property injection,passed,Expected behavior and assertions are in the named test.
+TC-109,src/lib/security/__tests__/boundaries.test.ts,Exports and availability expires rate limits at the exact boundary,passed,Expected behavior and assertions are in the named test.
+TC-110,src/lib/security/__tests__/boundaries.test.ts,Exports and availability never permits production demo mode,passed,Expected behavior and assertions are in the named test.
+TC-111,src/lib/security/__tests__/boundaries.test.ts,Exports and availability blocks production without the service role,passed,Expected behavior and assertions are in the named test.
+TC-112,src/lib/security/__tests__/crypto.test.ts,Security Crypto & Session Tokens encrypts and decrypts room credentials with AES-256-GCM,passed,Expected behavior and assertions are in the named test.
+TC-113,src/lib/security/__tests__/crypto.test.ts,Security Crypto & Session Tokens signs and verifies session tokens and rejects tampered payloads,passed,Expected behavior and assertions are in the named test.
+TC-114,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution anon cannot execute privileged RPCs,passed,Expected behavior and assertions are in the named test.
+TC-115,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution authenticated cannot execute privileged RPCs,passed,Expected behavior and assertions are in the named test.
+TC-116,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write profiles,passed,Expected behavior and assertions are in the named test.
+TC-117,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write teams,passed,Expected behavior and assertions are in the named test.
+TC-118,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write players,passed,Expected behavior and assertions are in the named test.
+TC-119,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write matches,passed,Expected behavior and assertions are in the named test.
+TC-120,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write disputes,passed,Expected behavior and assertions are in the named test.
+TC-121,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write room_credentials,passed,Expected behavior and assertions are in the named test.
+TC-122,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write support_tickets,passed,Expected behavior and assertions are in the named test.
+TC-123,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution browser role cannot write rate_limits,passed,Expected behavior and assertions are in the named test.
+TC-124,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution does not expose internal team notes via the database,passed,Expected behavior and assertions are in the named test.
+TC-125,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution allows a public safe team projection,passed,Expected behavior and assertions are in the named test.
+TC-126,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution prevents direct self promotion,passed,Expected behavior and assertions are in the named test.
+TC-127,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution permits participant proof uploads after column privileges are restricted,passed,Expected behavior and assertions are in the named test.
+TC-128,src/lib/security/__tests__/database.test.ts,Database permissions: actual PostgreSQL execution rejects outsider proof uploads,passed,Expected behavior and assertions are in the named test.
+TC-129,src/lib/security/__tests__/database.test.ts,Atomic registration saves a complete roster and team together,passed,Expected behavior and assertions are in the named test.
+TC-130,src/lib/security/__tests__/database.test.ts,Atomic registration rolls back team creation on a player constraint failure,passed,Expected behavior and assertions are in the named test.
+TC-131,src/lib/security/__tests__/database.test.ts,Atomic registration rejects nonexistent uploads,passed,Expected behavior and assertions are in the named test.
+TC-132,src/lib/security/__tests__/database.test.ts,Atomic registration rejects another captain's uploads,passed,Expected behavior and assertions are in the named test.
+TC-133,src/lib/security/__tests__/database.test.ts,Atomic registration rejects editing another captain's team,passed,Expected behavior and assertions are in the named test.
+TC-134,src/lib/security/__tests__/database.test.ts,Atomic registration rejects editing approved teams,passed,Expected behavior and assertions are in the named test.
+TC-135,src/lib/security/__tests__/database.test.ts,Atomic registration rejects registration at deadline,passed,Expected behavior and assertions are in the named test.
+TC-136,src/lib/security/__tests__/database.test.ts,Atomic registration rejects inactive games,passed,Expected behavior and assertions are in the named test.
+TC-137,src/lib/security/__tests__/database.test.ts,Atomic registration rejects final submission without consent,passed,Expected behavior and assertions are in the named test.
+TC-138,src/lib/security/__tests__/database.test.ts,Atomic registration rejects invalid starter count,passed,Expected behavior and assertions are in the named test.
+TC-139,src/lib/security/__tests__/database.test.ts,Atomic registration prevents duplicate active college slots,passed,Expected behavior and assertions are in the named test.
+TC-140,src/lib/security/__tests__/database.test.ts,Atomic registration keeps pending status on an autosave and resets verification,passed,Expected behavior and assertions are in the named test.
+TC-141,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity retains both check-ins and becomes live,passed,Expected behavior and assertions are in the named test.
+TC-142,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity rejects check-in after kickoff,passed,Expected behavior and assertions are in the named test.
+TC-143,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity rejects check-in before the window,passed,Expected behavior and assertions are in the named test.
+TC-144,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity rejects outsider match actions,passed,Expected behavior and assertions are in the named test.
+TC-145,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity rejects unsubmitted result confirmation,passed,Expected behavior and assertions are in the named test.
+TC-146,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity retains both confirmations and finalizes once,passed,Expected behavior and assertions are in the named test.
+TC-147,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity rejects an unrelated winner even with an empty participant slot,passed,Expected behavior and assertions are in the named test.
+TC-148,src/lib/security/__tests__/database.test.ts,Atomic captain actions and result integrity rejects negative scores at the database boundary,passed,Expected behavior and assertions are in the named test.
+TC-149,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach results,passed,Expected behavior and assertions are in the named test.
+TC-150,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach teams,passed,Expected behavior and assertions are in the named test.
+TC-151,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach registrations,passed,Expected behavior and assertions are in the named test.
+TC-152,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach tournaments,passed,Expected behavior and assertions are in the named test.
+TC-153,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach settings,passed,Expected behavior and assertions are in the named test.
+TC-154,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach brackets,passed,Expected behavior and assertions are in the named test.
+TC-155,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach checkin,passed,Expected behavior and assertions are in the named test.
+TC-156,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach schedule,passed,Expected behavior and assertions are in the named test.
+TC-157,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach announcements,passed,Expected behavior and assertions are in the named test.
+TC-158,src/lib/security/__tests__/routes.test.ts,Direct route authorization unauthenticated POST cannot reach rooms,passed,Expected behavior and assertions are in the named test.
+TC-159,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke results,passed,Expected behavior and assertions are in the named test.
+TC-160,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke teams,passed,Expected behavior and assertions are in the named test.
+TC-161,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke registrations,passed,Expected behavior and assertions are in the named test.
+TC-162,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke tournaments,passed,Expected behavior and assertions are in the named test.
+TC-163,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke settings,passed,Expected behavior and assertions are in the named test.
+TC-164,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke brackets,passed,Expected behavior and assertions are in the named test.
+TC-165,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke checkin,passed,Expected behavior and assertions are in the named test.
+TC-166,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke schedule,passed,Expected behavior and assertions are in the named test.
+TC-167,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke announcements,passed,Expected behavior and assertions are in the named test.
+TC-168,src/lib/security/__tests__/routes.test.ts,Direct route authorization captain cannot invoke rooms,passed,Expected behavior and assertions are in the named test.
+TC-169,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke results,passed,Expected behavior and assertions are in the named test.
+TC-170,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke teams,passed,Expected behavior and assertions are in the named test.
+TC-171,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke registrations,passed,Expected behavior and assertions are in the named test.
+TC-172,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke tournaments,passed,Expected behavior and assertions are in the named test.
+TC-173,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke settings,passed,Expected behavior and assertions are in the named test.
+TC-174,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke brackets,passed,Expected behavior and assertions are in the named test.
+TC-175,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke checkin,passed,Expected behavior and assertions are in the named test.
+TC-176,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke schedule,passed,Expected behavior and assertions are in the named test.
+TC-177,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke announcements,passed,Expected behavior and assertions are in the named test.
+TC-178,src/lib/security/__tests__/routes.test.ts,Direct route authorization temporary-password admin cannot invoke rooms,passed,Expected behavior and assertions are in the named test.
+TC-179,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in results,passed,Expected behavior and assertions are in the named test.
+TC-180,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in teams,passed,Expected behavior and assertions are in the named test.
+TC-181,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in registrations,passed,Expected behavior and assertions are in the named test.
+TC-182,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in tournaments,passed,Expected behavior and assertions are in the named test.
+TC-183,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in settings,passed,Expected behavior and assertions are in the named test.
+TC-184,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in brackets,passed,Expected behavior and assertions are in the named test.
+TC-185,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in checkin,passed,Expected behavior and assertions are in the named test.
+TC-186,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in schedule,passed,Expected behavior and assertions are in the named test.
+TC-187,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in announcements,passed,Expected behavior and assertions are in the named test.
+TC-188,src/lib/security/__tests__/routes.test.ts,Direct route authorization malformed JSON values return 400 in rooms,passed,Expected behavior and assertions are in the named test.
+TC-189,src/lib/security/__tests__/routes.test.ts,Direct route authorization requires verified captain session for registration,passed,Expected behavior and assertions are in the named test.
+TC-190,src/lib/security/__tests__/routes.test.ts,Direct route authorization denies cron GET with only an admin cookie,passed,Expected behavior and assertions are in the named test.
+TC-191,src/lib/security/__tests__/routes.test.ts,Room release route denies anonymous room reads,passed,Expected behavior and assertions are in the named test.
+TC-192,src/lib/security/__tests__/routes.test.ts,Room release route denies unrelated captain room reads,passed,Expected behavior and assertions are in the named test.
+TC-193,src/lib/security/__tests__/routes.test.ts,Room release route withholds credentials before release time,passed,Expected behavior and assertions are in the named test.
+TC-194,src/lib/security/__tests__/routes.test.ts,Room release route withholds credentials for unverified IDs,passed,Expected behavior and assertions are in the named test.
+TC-195,src/lib/security/__tests__/routes.test.ts,Room release route withholds credentials for unapproved teams,passed,Expected behavior and assertions are in the named test.
+TC-196,src/lib/security/__tests__/routes.test.ts,Room release route releases credentials to an eligible captain,passed,Expected behavior and assertions are in the named test.
+TC-197,src/lib/security/__tests__/routes.test.ts,Room release route denies unassigned referee reads,passed,Expected behavior and assertions are in the named test.
+TC-198,src/lib/security/__tests__/routes.test.ts,Registration and result route regressions prevents a captain editing another team's registration,passed,Expected behavior and assertions are in the named test.
+TC-199,src/lib/security/__tests__/routes.test.ts,Registration and result route regressions rejects string booleans on verification requests,passed,Expected behavior and assertions are in the named test.
+TC-200,src/lib/security/__tests__/routes.test.ts,Registration and result route regressions resets ID verification and document on player replacement,passed,Expected behavior and assertions are in the named test.
+TC-201,src/lib/security/__tests__/routes.test.ts,Registration and result route regressions rejects a result winner inconsistent with scores,passed,Expected behavior and assertions are in the named test.
+TC-202,src/lib/security/__tests__/routes.test.ts,Registration and result route regressions cannot check in a finished match,passed,Expected behavior and assertions are in the named test.
+TC-203,src/lib/security/__tests__/security.test.ts,Security Helpers & Roster Verification hashes passwords with unique salts and verifies correctly,passed,Expected behavior and assertions are in the named test.
+TC-204,src/lib/security/__tests__/security.test.ts,Security Helpers & Roster Verification ignores proxy IP headers unless TRUST_PROXY=true,passed,Expected behavior and assertions are in the named test.
+TC-205,src/lib/security/__tests__/security.test.ts,Security Helpers & Roster Verification enforces rate limits asynchronously via local fallback when Supabase is unset,passed,Expected behavior and assertions are in the named test.
+TC-206,src/lib/security/__tests__/security.test.ts,Security Helpers & Roster Verification requires College ID documents for every player when requireDocs is true,passed,Expected behavior and assertions are in the named test.
+TC-207,src/lib/security/__tests__/security.test.ts,"Security Helpers & Roster Verification gates room credentials behind approval, Gmail/email verification, and College ID verification",passed,Expected behavior and assertions are in the named test.
+TC-208,src/lib/security/__tests__/security.test.ts,Security Helpers & Roster Verification disables local fallback in production even when explicitly enabled,passed,Expected behavior and assertions are in the named test.

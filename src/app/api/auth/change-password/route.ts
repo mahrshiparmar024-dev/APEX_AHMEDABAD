@@ -1,3 +1,4 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProfile, isAdminRole } from "@/lib/auth/session";
 import { mutateLocalStore } from "@/lib/data/store";
@@ -5,6 +6,7 @@ import {
   isSupabaseConfigured,
   requireSupabaseProductionResponse,
 } from "@/lib/supabase/config";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { hashPassword } from "@/lib/security/password";
 
@@ -17,7 +19,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "auth/change-password")) as
     | { newPassword?: string }
     | null;
   const newPassword = body?.newPassword ?? "";
@@ -38,10 +40,13 @@ export async function POST(request: NextRequest) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
-    await supabase
+    const admin = createAdminSupabaseClient();
+    if (!admin) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    const { error: profileError } = await admin
       .from("profiles")
       .update({ must_change_password: false })
       .eq("id", profile.id);
+    if (profileError) return NextResponse.json({ error: "Profile update failed" }, { status: 500 });
 
     return NextResponse.json({ ok: true });
   }

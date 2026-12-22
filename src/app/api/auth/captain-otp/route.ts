@@ -1,3 +1,4 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createLocalSessionToken,
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
 
   const ip = getClientAddress(request);
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "auth/captain-otp")) as
     | { action?: "send" | "verify"; email?: string; code?: string }
     | null;
 
@@ -44,6 +45,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const addressRate = await checkRateLimitAsync(`captain-otp-address:${ip}`, 30, 10 * 60 * 1000);
+  if (!addressRate.allowed) return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
   const rate = await checkRateLimitAsync(`captain-otp:${ip}:${email}`, 8, 10 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(
@@ -134,7 +137,7 @@ export async function POST(request: NextRequest) {
             full_name: user.user_metadata?.full_name ?? email.split("@")[0],
             role: "captain",
           },
-          { onConflict: "id" }
+          { onConflict: "id", ignoreDuplicates: true }
         );
         if (profileError) {
           return NextResponse.json({ error: "Profile setup failed." }, { status: 500 });

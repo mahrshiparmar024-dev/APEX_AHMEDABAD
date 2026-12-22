@@ -1,5 +1,7 @@
+import { captainActionError } from "@/lib/security/access";
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { applyMatchAdvancementInMemory } from "@/lib/bracket/advancement";
@@ -12,12 +14,12 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "matches/captain-action")) as
     | { action: "check_in" | "confirm_result"; matchId: string; teamId: string }
     | null;
 
@@ -29,7 +31,7 @@ export async function POST(request: NextRequest) {
   const team = store.teams.find(
     (t) => t.id === body.teamId && t.captain_id === profile.id
   );
-  if (!team) {
+  if (!team || team.status !== "approved") {
     return NextResponse.json(
       { error: "Only the team captain can perform match actions." },
       { status: 403 }
@@ -44,31 +46,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const actionError = captainActionError(match, store.tournaments.find((t) => t.id === match.tournament_id), body.action);
+  if (actionError) return NextResponse.json({ error: actionError }, { status: 409 });
+  if (isSupabaseConfigured()) {
+    const db = await getSupabaseDbClient();
+    if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    const { error } = await db.rpc("captain_match_action", { p_actor_id: profile.id, p_match_id: match.id, p_team_id: team.id, p_action: body.action });
+    if (error) return NextResponse.json({ error: "Match action is no longer available." }, { status: 409 });
+    return NextResponse.json({ ok: true });
+  }
   const side = match.team_a_id === team.id ? "a" : "b";
   const now = new Date().toISOString();
 
   if (body.action === "check_in") {
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      const nextA = side === "a" ? now : match.team_a_checked_in_at;
-      const nextB = side === "b" ? now : match.team_b_checked_in_at;
-      const nextStatus =
-        nextA && nextB
-          ? "live"
-          : match.status === "scheduled"
-          ? "check_in"
-          : match.status;
-      await db
-        .from("matches")
-        .update({
-          team_a_checked_in_at: nextA,
-          team_b_checked_in_at: nextB,
-          status: nextStatus,
-          updated_at: now,
-        })
-        .eq("id", match.id);
-    } else {
       mutateLocalStore((draft) => {
         const m = draft.matches.find((x) => x.id === match.id)!;
         if (side === "a") m.team_a_checked_in_at = now;
@@ -80,37 +70,10 @@ export async function POST(request: NextRequest) {
         }
         m.updated_at = now;
       });
-    }
     return NextResponse.json({ ok: true });
   }
 
   if (body.action === "confirm_result") {
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      const nextConfA = side === "a" ? true : match.team_a_confirmed;
-      const nextConfB = side === "b" ? true : match.team_b_confirmed;
-      await db
-        .from("matches")
-        .update({
-          team_a_confirmed: nextConfA,
-          team_b_confirmed: nextConfB,
-          updated_at: now,
-        })
-        .eq("id", match.id);
-      if (nextConfA && nextConfB) {
-        await db.rpc("advance_match_winner", {
-          p_match_id: match.id,
-          p_winner_id: match.winner_id,
-          p_score_a: match.score_a,
-          p_score_b: match.score_b,
-          p_map_scores: match.map_scores,
-          p_status: "completed",
-          p_actor_id: profile.id,
-          p_reason: "Confirmed by both team captains",
-        });
-      }
-    } else {
       mutateLocalStore((draft) => {
         const m = draft.matches.find((x) => x.id === match.id)!;
         if (side === "a") m.team_a_confirmed = true;
@@ -132,7 +95,6 @@ export async function POST(request: NextRequest) {
           });
         }
       });
-    }
     return NextResponse.json({ ok: true });
   }
 

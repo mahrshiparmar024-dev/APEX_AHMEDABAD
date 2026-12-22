@@ -1,8 +1,9 @@
+import { isSameOriginRequest } from "@/lib/security/input";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { checkRateLimitAsync } from "@/lib/security/rateLimit";
 import { getClientAddress } from "@/lib/security/request";
 import {
@@ -23,7 +24,7 @@ const ALLOWED_EXT: Record<string, string> = {
 function hasValidMagicBytes(buf: Buffer, mime: string): boolean {
   if (buf.length < 4) return false;
   if (mime === "image/png") {
-    return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    return buf.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
   }
   if (mime === "image/jpeg") {
     return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   const ip = getClientAddress(request);
   const rate = await checkRateLimitAsync(`upload:${profile?.id ?? ip}`, 30, 10 * 60 * 1000);
   if (!rate.allowed) {
@@ -48,6 +49,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (!isSameOriginRequest(request)) return NextResponse.json({ error: "Forbidden origin" }, { status: 403 });
+  if (Number(request.headers.get("content-length")) > MAX_BYTES + 65536) return NextResponse.json({ error: "Upload too large" }, { status: 413 });
   const formData = await request.formData().catch(() => null);
   const file = formData?.get("file");
   const folder = String(formData?.get("bucket") ?? "player-ids");
@@ -64,8 +67,8 @@ export async function POST(request: NextRequest) {
 
   if (bucketName === "match-proofs") {
     if (!matchId) return NextResponse.json({ error: "Match is required for proof uploads." }, { status: 400 });
-    const store = readLocalStore();
-    const localMatch = store.matches.find((match) => match.id === matchId);
+    const store = isSupabaseConfigured() ? null : readLocalStore();
+    const localMatch = store?.matches.find((match) => match.id === matchId);
     let authorized = false;
     if (isSupabaseConfigured()) {
       const admin = createAdminSupabaseClient();
@@ -86,7 +89,7 @@ export async function POST(request: NextRequest) {
         localMatch &&
           (profile.role === "super_admin" ||
             (profile.role === "referee" && localMatch.referee_id === profile.id) ||
-            store.teams.some(
+            store!.teams.some(
               (team) =>
                 team.captain_id === profile.id &&
                 (team.id === localMatch.team_a_id || team.id === localMatch.team_b_id)
@@ -101,7 +104,7 @@ export async function POST(request: NextRequest) {
   }
 
   const ext = ALLOWED_EXT[file.type];
-  if (!ext) {
+  if (!ext || (bucketName === "match-proofs" && file.type === "application/pdf")) {
     return NextResponse.json(
       { error: "Only JPG, PNG, and PDF files are accepted." },
       { status: 400 }

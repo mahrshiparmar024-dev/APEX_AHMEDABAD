@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { processCheckInCutoffsInMemory } from "@/lib/bracket/advancement";
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (
     !profile ||
     (profile.role !== "super_admin" && profile.role !== "referee")
@@ -26,11 +27,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => null)) as CheckInBody | null;
+  const body = (await readValidatedJson(request, "admin/check-in")) as CheckInBody | null;
   if (!body) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
+  if (body.action === "run_cutoffs" && profile.role !== "super_admin") return NextResponse.json({ error: "Only Super Admins may process all cutoffs." }, { status: 403 });
+  if (isSupabaseConfigured() && body.action !== "run_cutoffs") {
+    const db = await getSupabaseDbClient();
+    if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    const { error } = await db.rpc("official_checkin_action", { p_actor_id: profile.id, p_body: body });
+    if (error) return NextResponse.json({ error: "Check-in action is unavailable for this match or role." }, { status: 409 });
+    return NextResponse.json({ ok: true });
+  }
   const now = new Date().toISOString();
 
   if (body.action === "run_cutoffs") {
@@ -59,23 +68,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if ((body.action === "open_window" || body.action === "manual_checkin") && !["scheduled", "check_in"].includes(match.status)) return NextResponse.json({ error: "Check-in state is locked." }, { status: 409 });
+  if (body.action === "undo_forfeit" && (profile.role !== "super_admin" || match.status !== "forfeit")) return NextResponse.json({ error: "Super admin and forfeited match required." }, { status: 403 });
   if (body.action === "open_window") {
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      await db
-        .from("matches")
-        .update({ status: "check_in", updated_at: now })
-        .eq("id", match.id);
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "checkin.window_opened",
-        entity_type: "match",
-        entity_id: match.id,
-        metadata: { matchCode: match.match_code },
-      });
-    } else {
+
       mutateLocalStore((draft) => {
         const m = draft.matches.find((x) => x.id === body.matchId);
         if (!m) return;
@@ -93,41 +89,12 @@ export async function POST(request: NextRequest) {
           created_at: now,
         });
       });
-    }
+
     return NextResponse.json({ ok: true });
   }
 
   if (body.action === "manual_checkin") {
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      const nextA = body.side === "a" ? now : match.team_a_checked_in_at;
-      const nextB = body.side === "b" ? now : match.team_b_checked_in_at;
-      const nextStatus =
-        nextA && nextB
-          ? "live"
-          : match.status === "scheduled"
-          ? "check_in"
-          : match.status;
-      await db
-        .from("matches")
-        .update({
-          team_a_checked_in_at: nextA,
-          team_b_checked_in_at: nextB,
-          status: nextStatus,
-          updated_at: now,
-        })
-        .eq("id", match.id);
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "checkin.manual_override",
-        entity_type: "match",
-        entity_id: match.id,
-        reason: `Manual check-in for side ${body.side.toUpperCase()}`,
-        metadata: { matchCode: match.match_code, side: body.side },
-      });
-    } else {
+
       mutateLocalStore((draft) => {
         const m = draft.matches.find((x) => x.id === body.matchId);
         if (!m) return;
@@ -152,7 +119,7 @@ export async function POST(request: NextRequest) {
           created_at: now,
         });
       });
-    }
+
     return NextResponse.json({ ok: true });
   }
 
@@ -164,44 +131,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (isSupabaseConfigured()) {
-      const db = await getSupabaseDbClient();
-      if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      const prevWinner = match.winner_id;
-      await db
-        .from("matches")
-        .update({
-          status: "check_in",
-          winner_id: null,
-          score_a: 0,
-          score_b: 0,
-          override_reason: `Forfeit undone: ${body.reason.trim()}`,
-          updated_at: now,
-        })
-        .eq("id", match.id);
 
-      if (prevWinner && match.next_match_id) {
-        const nextM = store.matches.find((x) => x.id === match.next_match_id);
-        if (nextM) {
-          if (match.next_match_slot === "a" && nextM.team_a_id === prevWinner) {
-            await db.from("matches").update({ team_a_id: null, updated_at: now }).eq("id", nextM.id);
-          }
-          if (match.next_match_slot === "b" && nextM.team_b_id === prevWinner) {
-            await db.from("matches").update({ team_b_id: null, updated_at: now }).eq("id", nextM.id);
-          }
-        }
-      }
-
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "checkin.undo_forfeit",
-        entity_type: "match",
-        entity_id: match.id,
-        reason: body.reason.trim(),
-        metadata: { matchCode: match.match_code },
-      });
-    } else {
       mutateLocalStore((draft) => {
         const m = draft.matches.find((x) => x.id === body.matchId);
         if (!m) return;
@@ -238,7 +168,7 @@ export async function POST(request: NextRequest) {
           created_at: now,
         });
       });
-    }
+
     return NextResponse.json({ ok: true });
   }
 

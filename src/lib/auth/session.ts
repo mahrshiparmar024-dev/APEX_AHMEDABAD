@@ -99,3 +99,9 @@ export function isAdminRole(role: UserRole | undefined | null): boolean {
     role === "referee"
   );
 }
+
+/** API access requires completion of the forced password change. */
+export async function getApiProfile(): Promise<Profile | null> {
+  const profile = await getCurrentProfile();
+  return profile?.must_change_password ? null : profile;
+}

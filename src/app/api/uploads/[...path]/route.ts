@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { readLocalStore } from "@/lib/data/store";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { requireSupabaseProductionResponse, isSupabaseConfigured } from "@/lib/supabase/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -17,6 +17,8 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ) {
+  const blocked = requireSupabaseProductionResponse();
+  if (blocked) return blocked;
   const { path: segments } = await context.params;
   if (!segments || segments.length !== 3) {
     return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
@@ -26,29 +28,29 @@ export async function GET(
   if (
     !["player-ids", "match-proofs"].includes(bucket) ||
     !/^[a-zA-Z0-9_-]+$/.test(ownerId) ||
-    !/^[a-zA-Z0-9._-]+$/.test(fileName)
+    !/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|pdf)$/.test(fileName)
   ) {
     return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
   }
 
   if (bucket === "player-ids") {
-    const profile = await getCurrentProfile();
+    const profile = await getApiProfile();
     if (!profile) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const isOwner = profile.id === ownerId;
     const isSuperAdmin = profile.role === "super_admin";
     let isCoordinator = false;
-    if (profile.role === "college_coordinator") {
+    if (profile.role === "college_coordinator" && profile.college_id) {
       if (isSupabaseConfigured()) {
         const admin = createAdminSupabaseClient();
         const { data: teams } = admin
-          ? await admin.from("teams").select("id").eq("captain_id", ownerId).eq("college_id", profile.college_id)
+          ? await admin.from("players").select("id, teams!inner(college_id)").eq("id_doc_url", `/api/uploads/player-ids/${ownerId}/${fileName}`).eq("teams.college_id", profile.college_id)
           : { data: [] };
         isCoordinator = Boolean(teams?.length);
       } else {
         isCoordinator = readLocalStore().teams.some(
-          (t) => t.captain_id === ownerId && t.college_id === profile.college_id
+          (t) => t.college_id === profile.college_id && readLocalStore().players.some((p) => p.team_id === t.id && p.id_doc_url === `/api/uploads/player-ids/${ownerId}/${fileName}`)
         );
       }
     }
@@ -74,7 +76,10 @@ export async function GET(
     return new NextResponse(Buffer.from(arrayBuffer), {
       headers: {
         "Content-Type": CONTENT_TYPES[ext] ?? "application/octet-stream",
-        "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Content-Security-Policy": "sandbox",
+        "Cache-Control": "private, no-store",
       },
     });
   }
@@ -95,7 +100,10 @@ export async function GET(
   return new NextResponse(fileBuffer, {
     headers: {
       "Content-Type": CONTENT_TYPES[ext] ?? "application/octet-stream",
-      "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Content-Security-Policy": "sandbox",
+      "Cache-Control": "private, no-store",
     },
   });
 }

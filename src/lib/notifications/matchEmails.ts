@@ -238,7 +238,7 @@ export async function dispatchReleasedRoomCredentials(params: {
     const sentCount = results.filter((r) => r.delivered).length;
     roomEmailsSent += sentCount;
 
-    if (sentCount > 0 && allAssignedVerified) {
+    if (sentCount === eligibleRecipients.length && allAssignedVerified) {
       if (isSupabaseConfigured()) {
         const db = await getSupabaseDbClient();
         await db

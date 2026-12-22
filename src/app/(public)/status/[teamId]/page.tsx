@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { StatusClient } from "@/components/registration/StatusClient";
+import { canReadTeam } from "@/lib/security/access";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { loadDatabaseState } from "@/lib/data/repository";
 
@@ -13,7 +14,7 @@ async function StatusTeamInner({ teamId }: { teamId: string }) {
   const team = store.teams.find((t) => t.id === teamId);
   if (!team) notFound();
 
-  if (!profile || (team.captain_id !== profile.id && profile.role === "captain")) {
+  if (!profile || profile.must_change_password || !canReadTeam(profile, team)) {
     return (
       <section className="section-pad bg-[var(--bg)]">
         <div className="container-public max-w-[600px]">
