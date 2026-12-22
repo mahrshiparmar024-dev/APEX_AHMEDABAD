@@ -1,11 +1,13 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
+import { readServerClock } from "@/lib/utils/serverClock";
 import { requireAdminProfile } from "@/lib/auth/guards";
 import { loadDatabaseState } from "@/lib/data/repository";
 import { CheckInManagerClient } from "@/components/admin/CheckInManagerClient";
 
 async function AdminCheckInContent() {
   await connection();
+  const initialNow = await readServerClock();
   const profile = await requireAdminProfile(["super_admin", "referee"]);
   const store = await loadDatabaseState();
 
@@ -35,7 +37,7 @@ async function AdminCheckInContent() {
         </span>
       </div>
 
-      <CheckInManagerClient matches={scopedMatches} teamsMap={teamsMap} />
+      <CheckInManagerClient initialNow={initialNow} matches={scopedMatches} teamsMap={teamsMap} />
     </div>
   );
 }

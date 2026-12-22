@@ -10,14 +10,14 @@ async function TeamProfileInner({ id }: { id: string }) {
   await connection();
   const store = await loadDatabaseState();
   const team = store.teams.find((t) => t.id === id);
-  if (!team || team.status === "draft") notFound();
+  if (!team || team.status !== "approved") notFound();
 
   const college = store.colleges.find((c) => c.id === team.college_id);
   const game = store.games.find((g) => g.id === team.game_id);
   // Public safe roster fields ONLY (no email, phone, or ID doc URLs)
   const roster = store.players.filter((p) => p.team_id === team.id);
   const matches = store.matches.filter(
-    (m) => m.team_a_id === team.id || m.team_b_id === team.id
+    (m) => store.tournaments.some((t) => t.id === m.tournament_id && t.status !== "draft") && (m.team_a_id === team.id || m.team_b_id === team.id)
   );
   const teamsMap: Record<string, string> = {};
   store.teams.forEach((t) => {

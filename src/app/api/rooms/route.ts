@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import {
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -92,7 +93,7 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (
     !profile ||
     (profile.role !== "super_admin" && profile.role !== "referee")
@@ -100,7 +101,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "rooms")) as
     | { matchId: string; roomId: string; password: string; releaseAt: string }
     | null;
 

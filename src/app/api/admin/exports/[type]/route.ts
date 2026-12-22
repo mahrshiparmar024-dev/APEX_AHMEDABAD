@@ -1,15 +1,10 @@
+import { csvEscape } from "@/lib/security/export";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { computeLeaderboardStandings } from "@/lib/bracket/roundRobin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-
-function csvEscape(val: unknown): string {
-  const s = String(val ?? "");
-  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
 
 function toCsv(headers: string[], rows: unknown[][]): string {
   return [
@@ -22,7 +17,7 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ type: string }> }
 ) {
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (
     !profile ||
     (profile.role !== "super_admin" && profile.role !== "college_coordinator")

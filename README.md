@@ -34,3 +34,10 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+
+## Backend verification and release
+
+Use Node 24. Run `npm ci` and `npm run check` for lint, type checks, the 208-case automated suite, and an optimized production build. `npm run test:watch` is available during development.
+
+Read [the security review and staging launch checklist](docs/SECURITY_AND_LAUNCH_REVIEW.md) before deploying. Apply all database migrations in filename order. The application requires hosted Supabase in production and will not use local demo data. Run `npm run launch:check` with the deployment environment loaded; this checks environment shape, not live services.

@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { mutateLocalStore, readLocalStore } from "@/lib/data/store";
 import type { UserRole } from "@/types/database";
 import { hashPassword } from "@/lib/security/password";
@@ -45,12 +46,12 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (!profile || profile.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => null)) as SettingsBody | null;
+  const body = (await readValidatedJson(request, "admin/settings")) as SettingsBody | null;
   if (!body) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }

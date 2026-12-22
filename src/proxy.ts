@@ -1,9 +1,13 @@
+import { isSameOriginRequest } from "@/lib/security/input";
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { getSupabaseEnv, isSupabaseConfigured } from "@/lib/supabase/config";
 import { LOCAL_SESSION_COOKIE } from "@/lib/auth/session";
 
 export async function proxy(request: NextRequest) {
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Cross-origin mutation rejected." }, { status: 403 });
+  }
   let response = NextResponse.next({ request });
 
   if (isSupabaseConfigured()) {

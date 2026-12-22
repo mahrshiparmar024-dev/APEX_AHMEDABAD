@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { loadDatabaseState, getSupabaseDbClient } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import {
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (
     !profile ||
     (profile.role !== "super_admin" && profile.role !== "college_coordinator")
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = (await request.json().catch(() => null)) as ActionBody | null;
+  const body = (await readValidatedJson(request, "admin/registrations")) as ActionBody | null;
   if (!body || !Array.isArray(body.teamIds) || body.teamIds.length === 0) {
     return NextResponse.json(
       { error: "Select at least one team." },
@@ -91,58 +92,15 @@ export async function POST(request: NextRequest) {
 
   if (isSupabaseConfigured()) {
     const db = await getSupabaseDbClient();
-    if (!db) {
-      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-    }
-
-    for (const tid of body.teamIds) {
-      const team = store.teams.find((t) => t.id === tid)!;
-      const captain = store.profiles.find((p) => p.id === team.captain_id);
-
-      const updateFields: Record<string, unknown> = {
-        reviewed_at: now,
-        reviewed_by: profile.id,
-        updated_at: now,
-      };
-      if (body.adminNotes !== undefined) {
-        updateFields.admin_notes = body.adminNotes;
+    if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    const { error } = await db.rpc("registration_decision", { p_actor_id: profile.id, p_body: body });
+    if (error) return NextResponse.json({ error: "Review failed; check scope, current team state, and verified roster." }, { status: 409 });
+    if (body.action === "request_changes") {
+      for (const id of body.teamIds) {
+        const team = store.teams.find((t) => t.id === id)!;
+        const captain = store.profiles.find((p) => p.id === team.captain_id);
+        if (captain) emailsToSend.push({ to: captain.email, subject: `[APEX AHMEDABAD] Changes requested: ${team.name}`, text: body.reason! });
       }
-
-      if (body.action === "approve") {
-        updateFields.status = "approved";
-        updateFields.reject_reason = null;
-      } else if (body.action === "reject") {
-        updateFields.status = "rejected";
-        updateFields.reject_reason = body.reason!.trim();
-      } else if (body.action === "waitlist") {
-        updateFields.status = "waitlisted";
-        updateFields.reject_reason = body.reason?.trim() || "Placed on waitlist.";
-      } else if (body.action === "request_changes") {
-        updateFields.status = "pending";
-        updateFields.reject_reason = body.reason!.trim();
-        if (captain) {
-          emailsToSend.push({
-            to: captain.email,
-            subject: `[APEX AHMEDABAD '26] Action Required: ${team.name}`,
-            text: `The tournament committee requested changes to your squad (${team.name}):\n\n${body.reason!.trim()}\n\nSign in at /status/${team.id} to update your roster.`,
-          });
-        }
-      }
-
-      const { error } = await db.from("teams").update(updateFields).eq("id", tid);
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
-      }
-
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: `registration.${body.action}`,
-        entity_type: "team",
-        entity_id: tid,
-        reason: body.reason?.trim() ?? null,
-        metadata: { teamName: team.name },
-      });
     }
   } else {
     mutateLocalStore((draft) => {

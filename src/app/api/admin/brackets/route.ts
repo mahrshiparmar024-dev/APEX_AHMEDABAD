@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { applyMatchAdvancementInMemory } from "@/lib/bracket/advancement";
@@ -38,12 +39,12 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (!profile || profile.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => null)) as BracketActionBody | null;
+  const body = (await readValidatedJson(request, "admin/brackets")) as BracketActionBody | null;
   if (!body) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest) {
         ["live", "awaiting_confirmation", "disputed"].includes(m.status) ||
         (m.status === "completed" && m.team_a_id && m.team_b_id)
     );
-    if (hasStarted) {
+    if (hasStarted || tMatches.some((m) => m.status === "completed")) {
       return NextResponse.json(
         { error: "Reseeding is locked once non-bye matches have started or finished." },
         { status: 409 }
@@ -69,42 +70,16 @@ export async function POST(request: NextRequest) {
 
     const ta = store.teams.find((t) => t.id === body.teamAId);
     const tb = store.teams.find((t) => t.id === body.teamBId);
-    if (!ta || !tb) {
+    const tournament = store.tournaments.find((t) => t.id === body.tournamentId);
+    if (!ta || !tb || ta.id === tb.id || !tournament || ta.game_id !== tournament.game_id || tb.game_id !== tournament.game_id || ta.status !== "approved" || tb.status !== "approved") {
       return NextResponse.json({ error: "Teams not found." }, { status: 404 });
     }
 
     if (isSupabaseConfigured()) {
       const db = await getSupabaseDbClient();
       if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-
-      await db.from("teams").update({ seed: tb.seed }).eq("id", ta.id);
-      await db.from("teams").update({ seed: ta.seed }).eq("id", tb.id);
-
-      for (const m of tMatches) {
-        if (m.round !== 1) continue;
-        let nextA = m.team_a_id;
-        let nextB = m.team_b_id;
-        if (m.team_a_id === body.teamAId) nextA = body.teamBId;
-        else if (m.team_a_id === body.teamBId) nextA = body.teamAId;
-        if (m.team_b_id === body.teamAId) nextB = body.teamBId;
-        else if (m.team_b_id === body.teamBId) nextB = body.teamAId;
-        if (nextA !== m.team_a_id || nextB !== m.team_b_id) {
-          await db
-            .from("matches")
-            .update({ team_a_id: nextA, team_b_id: nextB, updated_at: now })
-            .eq("id", m.id);
-        }
-      }
-
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "bracket.reseed_swap",
-        entity_type: "tournament",
-        entity_id: body.tournamentId,
-        reason: `Swapped seeds between ${ta.name} and ${tb.name}`,
-        metadata: { teamAId: ta.id, teamBId: tb.id },
-      });
+      const { error } = await db.rpc("swap_bracket_seeds", { p_actor_id: profile.id, p_body: body });
+      if (error) return NextResponse.json({ error: "Seed swap is unavailable for these teams or bracket state." }, { status: 409 });
     } else {
       mutateLocalStore((draft) => {
         const dA = draft.teams.find((t) => t.id === body.teamAId);
@@ -115,7 +90,7 @@ export async function POST(request: NextRequest) {
         dB.seed = tmp;
 
         for (const m of draft.matches) {
-          if (m.tournament_id !== body.tournamentId || m.round !== 1) continue;
+          if (m.tournament_id !== body.tournamentId) continue;
           if (m.team_a_id === body.teamAId) m.team_a_id = body.teamBId;
           else if (m.team_a_id === body.teamBId) m.team_a_id = body.teamAId;
           if (m.team_b_id === body.teamAId) m.team_b_id = body.teamBId;
@@ -181,6 +156,11 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.action === "regenerate") {
+    if (store.matches.some((m) => m.tournament_id === body.tournamentId &&
+      (["check_in", "live", "awaiting_confirmation", "disputed", "forfeit"].includes(m.status) ||
+       m.team_a_checked_in_at || m.team_b_checked_in_at || (m.status === "completed" && m.team_a_id && m.team_b_id))))
+      return NextResponse.json({ error: "Bracket replacement is locked after play starts." }, { status: 409 });
+
     if (!body.reason?.trim()) {
       return NextResponse.json(
         { error: "Regenerating a bracket requires an audit reason." },
@@ -204,7 +184,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const prefix = game.slug.toUpperCase().slice(0, 4);
+    const prefix = `${game.slug.toUpperCase().slice(0, 4)}-${tournament.id.slice(0, 8)}`;
     const drafts =
       tournament.format === "single_elimination"
         ? generateSingleEliminationMatches({
@@ -248,18 +228,11 @@ export async function POST(request: NextRequest) {
     if (isSupabaseConfigured()) {
       const db = await getSupabaseDbClient();
       if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-      await db.from("matches").delete().eq("tournament_id", tournament.id);
-      const { error } = await db.from("matches").insert(fullMatches);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "bracket.regenerated",
-        entity_type: "tournament",
-        entity_id: tournament.id,
-        reason: body.reason.trim(),
-        metadata: { matchCount: fullMatches.length },
+      const { error } = await db.rpc("replace_tournament_bracket", {
+        p_actor_id: profile.id, p_tournament_id: tournament.id, p_matches: fullMatches, p_method: tournament.seeding_method,
+        p_seeds: teams.map((team, idx) => ({ id: team.id, seed: idx + 1 })), p_reason: body.reason.trim(),
       });
+      if (error) return NextResponse.json({ error: "Bracket replacement failed or play has already started." }, { status: 409 });
     } else {
       mutateLocalStore((draft) => {
         draft.matches = draft.matches.filter(

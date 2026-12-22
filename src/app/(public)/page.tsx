@@ -12,6 +12,7 @@ import {
 } from "@/components/ui";
 import { getPublicHomeData } from "@/lib/data/publicQueries";
 import { formatIstDateTime } from "@/lib/utils/time";
+import { readServerClock } from "@/lib/utils/serverClock";
 
 function CollegeCrest({ code, isHost }: { code: string; isHost: boolean }) {
   return (
@@ -50,6 +51,7 @@ async function HomeContent() {
   await connection();
   const { settings, games, colleges, featuredMatches } =
     await getPublicHomeData();
+  const initialNow = await readServerClock();
 
   const marqueeNames = colleges.map((c) => `${c.short_code} // ${c.name.toUpperCase()}`);
 
@@ -141,6 +143,7 @@ async function HomeContent() {
         <div className="container-public grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7">
             <Countdown
+              initialNow={initialNow}
               targetIso={settings.registration_deadline}
               label="REGISTRATION DEADLINE COUNTDOWN"
             />

@@ -1,5 +1,6 @@
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { publicTeam } from "./publicProjection";
 import { readLocalStore } from "@/lib/data/store";
 import { loadDatabaseState } from "@/lib/data/repository";
 import type {
@@ -30,7 +31,7 @@ export async function getPublicHomeData(): Promise<{
   announcements: Announcement[];
 }> {
   if (isSupabaseConfigured()) {
-    const supabase = await createServerSupabaseClient();
+    const supabase = createAdminSupabaseClient();
     if (supabase) {
       const [settingsRes, gamesRes, collegesRes, teamsRes, tournamentsRes, matchesRes, annRes] =
         await Promise.all([
@@ -38,20 +39,20 @@ export async function getPublicHomeData(): Promise<{
           supabase.from("games").select("*").eq("is_active", true).order("sort_order"),
           supabase.from("colleges").select("*").order("is_host", { ascending: false }).order("name"),
           supabase.from("teams").select("*").in("status", ["approved", "pending", "waitlisted"]),
-          supabase.from("tournaments").select("id, game_id"),
+          supabase.from("tournaments").select("id, game_id").neq("status", "draft"),
           supabase.from("matches").select("*").in("status", ["live", "check_in", "scheduled"]).limit(4),
-          supabase.from("announcements").select("*").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }).limit(3),
+          supabase.from("announcements").select("*").neq("scope", "match").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }).limit(3),
         ]);
 
       if (settingsRes.data && gamesRes.data && collegesRes.data) {
-        const teams = (teamsRes.data ?? []) as Team[];
+        const teams = ((teamsRes.data ?? []) as Team[]).map(publicTeam);
         const games = gamesRes.data as Game[];
         const tournaments = (tournamentsRes.data ?? []) as Pick<Tournament, "id" | "game_id">[];
         const colleges = (collegesRes.data as College[]).map((c) => ({
           ...c,
           registeredCount: teams.filter((t) => t.college_id === c.id).length,
         }));
-        const featuredMatches = ((matchesRes.data ?? []) as Match[]).map((m) => {
+        const featuredMatches = ((matchesRes.data ?? []) as Match[]).filter((m) => tournaments.some((t) => t.id === m.tournament_id)).map((m) => {
           const tournament = tournaments.find((tr) => tr.id === m.tournament_id);
           const game = games.find((g) => g.id === tournament?.game_id) ?? games[0] ?? null;
           return {
@@ -73,6 +74,7 @@ export async function getPublicHomeData(): Promise<{
     }
   }
 
+  if (isSupabaseConfigured()) throw new Error("Public database unavailable");
   const store = readLocalStore();
   const activeStatuses = new Set(["approved", "pending", "waitlisted"]);
   const colleges: CollegeWithCount[] = store.colleges.map((c) => ({
@@ -83,15 +85,15 @@ export async function getPublicHomeData(): Promise<{
   }));
 
   const featuredMatches = store.matches
-    .filter((m) => ["live", "check_in", "scheduled"].includes(m.status))
+    .filter((m) => ["live", "check_in", "scheduled"].includes(m.status) && store.tournaments.some((t) => t.id === m.tournament_id && t.status !== "draft"))
     .slice(0, 3)
     .map((match) => {
       const tournament = store.tournaments.find((tr) => tr.id === match.tournament_id);
       const game = store.games.find((g) => g.id === tournament?.game_id) ?? null;
       return {
         match,
-        teamA: store.teams.find((t) => t.id === match.team_a_id) ?? null,
-        teamB: store.teams.find((t) => t.id === match.team_b_id) ?? null,
+        teamA: store.teams.find((t) => t.id === match.team_a_id) ? publicTeam(store.teams.find((t) => t.id === match.team_a_id)!) : null,
+        teamB: store.teams.find((t) => t.id === match.team_b_id) ? publicTeam(store.teams.find((t) => t.id === match.team_b_id)!) : null,
         game,
       };
     });
@@ -102,6 +104,7 @@ export async function getPublicHomeData(): Promise<{
     colleges,
     featuredMatches,
     announcements: [...store.announcements]
+      .filter((a) => a.scope !== "match")
       .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned))
       .slice(0, 3),
   };
@@ -109,7 +112,7 @@ export async function getPublicHomeData(): Promise<{
 
 export async function getTournamentSettings(): Promise<TournamentSettings> {
   if (isSupabaseConfigured()) {
-    const supabase = await createServerSupabaseClient();
+    const supabase = createAdminSupabaseClient();
     if (supabase) {
       const { data } = await supabase
         .from("tournament_settings")
@@ -119,6 +122,7 @@ export async function getTournamentSettings(): Promise<TournamentSettings> {
       if (data) return data as TournamentSettings;
     }
   }
+  if (isSupabaseConfigured()) throw new Error("Settings unavailable");
   return readLocalStore().settings;
 }
 
@@ -142,12 +146,12 @@ export async function getAdminOverviewMetrics(profile: Profile) {
   const scopedTeams =
     profile.role === "college_coordinator" && profile.college_id
       ? store.teams.filter((t) => t.college_id === profile.college_id)
-      : store.teams;
+      : profile.role === "referee" ? [] : store.teams;
 
   const scopedMatches =
     profile.role === "referee"
       ? store.matches.filter((m) => m.referee_id === profile.id)
-      : store.matches;
+      : profile.role === "college_coordinator" ? store.matches.filter((m) => scopedTeams.some((t) => t.id === m.team_a_id || t.id === m.team_b_id)) : store.matches;
 
   const checkinsDone = scopedMatches.filter(
     (m) => m.team_a_checked_in_at || m.team_b_checked_in_at
@@ -184,7 +188,7 @@ export async function getAdminOverviewMetrics(profile: Profile) {
     pendingTeamRows: scopedTeams.filter((t) => t.status === "pending"),
     openDisputeRows: openDisputes,
     upcomingMatches: scopedMatches
-      .filter((m) => ["live", "check_in", "scheduled"].includes(m.status))
+      .filter((m) => ["live", "check_in", "scheduled"].includes(m.status) && store.tournaments.some((t) => t.id === m.tournament_id && t.status !== "draft"))
       .slice(0, 5)
       .map((m) => ({
         match: m,

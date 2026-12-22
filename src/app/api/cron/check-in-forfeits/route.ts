@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { processCheckInCutoffsInMemory } from "@/lib/bracket/advancement";
@@ -22,6 +22,7 @@ function hasValidCronSecret(request: NextRequest): boolean {
 }
 
 export async function GET(request: NextRequest) {
+  if (!hasValidCronSecret(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return POST(request);
 }
 
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
 
   const cronAuthorized = hasValidCronSecret(request);
   if (!cronAuthorized) {
-    const profile = await getCurrentProfile();
+    const profile = await getApiProfile();
     if (!profile || profile.role !== "super_admin") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

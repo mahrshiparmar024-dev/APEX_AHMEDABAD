@@ -1,3 +1,4 @@
+import { icsEscape } from "@/lib/security/export";
 import { NextRequest, NextResponse } from "next/server";
 import { loadDatabaseState } from "@/lib/data/repository";
 
@@ -13,7 +14,7 @@ export async function GET(
   const { id } = await context.params;
   const store = await loadDatabaseState();
   const match = store.matches.find((m) => m.id === id);
-  if (!match || !match.scheduled_at) {
+  if (!match || !match.scheduled_at || !store.tournaments.some((t) => t.id === match.tournament_id && t.status !== "draft")) {
     return NextResponse.json({ error: "Match schedule not found." }, { status: 404 });
   }
 
@@ -32,9 +33,9 @@ export async function GET(
     `DTSTAMP:${toIcsUtc(new Date().toISOString())}`,
     `DTSTART:${toIcsUtc(start.toISOString())}`,
     `DTEND:${toIcsUtc(end.toISOString())}`,
-    `SUMMARY:${match.match_code}: ${teamA} vs ${teamB}`,
-    `DESCRIPTION:${tournament?.name ?? store.settings.name} — Round ${match.round}`,
-    `LOCATION:${match.venue_label ?? store.settings.venue}`,
+    `SUMMARY:${icsEscape(match.match_code)}: ${icsEscape(teamA)} vs ${icsEscape(teamB)}`,
+    `DESCRIPTION:${icsEscape(tournament?.name ?? store.settings.name)} — Round ${match.round}`,
+    `LOCATION:${icsEscape(match.venue_label ?? store.settings.venue)}`,
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");
@@ -42,7 +43,7 @@ export async function GET(
   return new NextResponse(ics, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${match.match_code.toLowerCase()}.ics"`,
+      "Content-Disposition": `attachment; filename="${match.id}.ics"`,
     },
   });
 }

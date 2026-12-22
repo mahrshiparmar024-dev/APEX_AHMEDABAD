@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { detectScheduleConflicts } from "@/lib/bracket/scheduleConflicts";
@@ -13,12 +14,12 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (!profile || profile.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "admin/schedule")) as
     | {
         matchId: string;
         scheduledAt: string | null;
@@ -64,31 +65,8 @@ export async function POST(request: NextRequest) {
   if (isSupabaseConfigured()) {
     const db = await getSupabaseDbClient();
     if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-    const { error } = await db
-      .from("matches")
-      .update({
-        scheduled_at: body.scheduledAt || null,
-        venue_label: body.venueLabel?.trim() || null,
-        referee_id: body.refereeId || null,
-        updated_at: now,
-      })
-      .eq("id", body.matchId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-
-    await db.from("audit_log").insert({
-      actor_id: profile.id,
-      actor_role: profile.role,
-      action: "schedule.updated",
-      entity_type: "match",
-      entity_id: match.id,
-      reason: body.force ? "Schedule saved with conflict override" : "Schedule slot updated",
-      metadata: {
-        matchCode: match.match_code,
-        scheduledAt: body.scheduledAt || null,
-        venue: body.venueLabel?.trim() || null,
-        refereeId: body.refereeId || null,
-      },
-    });
+    const { error } = await db.rpc("save_match_schedule", { p_actor_id: profile.id, p_body: body });
+    if (error) return NextResponse.json({ error: "Schedule is locked, conflicting, or has an invalid referee." }, { status: 409 });
   } else {
     mutateLocalStore((draft) => {
       const m = draft.matches.find((x) => x.id === body.matchId);

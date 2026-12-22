@@ -1,3 +1,4 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseDbClient } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "support")) as
     | {
         name?: string;
         email?: string;

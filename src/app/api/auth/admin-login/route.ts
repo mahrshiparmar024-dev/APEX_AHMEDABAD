@@ -1,3 +1,4 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createLocalSessionToken,
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
 
   const ip = getClientAddress(request);
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "auth/admin-login")) as
     | { email?: string; password?: string }
     | null;
 
@@ -34,6 +35,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const addressRate = await checkRateLimitAsync(`admin-login-address:${ip}`, 30, 10 * 60 * 1000);
+  if (!addressRate.allowed) return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
   const rate = await checkRateLimitAsync(`admin-login:${ip}:${email}`, 5, 15 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(

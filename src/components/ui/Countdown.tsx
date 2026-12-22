@@ -10,8 +10,9 @@ interface TimeParts {
   expired: boolean;
 }
 
-function computeRemaining(targetIso: string): TimeParts {
-  const diff = Math.max(0, new Date(targetIso).getTime() - Date.now());
+export function computeRemaining(targetIso: string, now: number): TimeParts {
+  const target = Date.parse(targetIso);
+  const diff = Number.isFinite(target) ? Math.max(0, target - now) : 0;
   if (diff === 0) {
     return { days: "00", hours: "00", minutes: "00", seconds: "00", expired: true };
   }
@@ -32,15 +33,21 @@ function computeRemaining(targetIso: string): TimeParts {
 export function Countdown({
   targetIso,
   label,
+  initialNow,
 }: {
   targetIso: string;
   label: string;
+  initialNow?: number;
 }) {
-  const [parts, setParts] = useState<TimeParts>(() => computeRemaining(targetIso));
+  // The serialized server snapshot is also used for the first browser render.
+  // Standalone callers get a deterministic placeholder until the first tick.
+  const [parts, setParts] = useState<TimeParts>(() => initialNow === undefined
+    ? { days: "--", hours: "--", minutes: "--", seconds: "--", expired: false }
+    : computeRemaining(targetIso, initialNow));
 
   useEffect(() => {
     const id = setInterval(() => {
-      setParts(computeRemaining(targetIso));
+      setParts(computeRemaining(targetIso, Date.now()));
     }, 1000);
     return () => clearInterval(id);
   }, [targetIso]);

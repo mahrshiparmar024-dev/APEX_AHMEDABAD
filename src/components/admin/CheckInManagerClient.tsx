@@ -14,9 +14,9 @@ import {
 import type { Match } from "@/types/database";
 import { formatIstDateTime } from "@/lib/utils/time";
 
-function formatCutoffDelta(scheduledAt: string | null): string {
+function formatCutoffDelta(scheduledAt: string | null, now: number): string {
   if (!scheduledAt) return "NO TIME SET";
-  const diff = new Date(scheduledAt).getTime() - Date.now();
+  const diff = new Date(scheduledAt).getTime() - now;
   if (diff <= 0) return "CUTOFF PASSED";
   const mins = Math.floor(diff / 60000);
   const secs = Math.floor((diff % 60000) / 1000);
@@ -26,20 +26,22 @@ function formatCutoffDelta(scheduledAt: string | null): string {
 export function CheckInManagerClient({
   matches,
   teamsMap,
+  initialNow,
 }: {
   matches: Match[];
   teamsMap: Record<string, string>;
+  initialNow: number;
 }) {
   const router = useRouter();
   const { pushToast } = useToast();
 
-  const [, setTick] = useState(0);
+  const [now, setNow] = useState(initialNow);
   const [undoTarget, setUndoTarget] = useState<Match | null>(null);
   const [undoReason, setUndoReason] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -105,7 +107,7 @@ export function CheckInManagerClient({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono-tabular text-[12px] text-[var(--warning)]">
-                    {formatCutoffDelta(m.scheduled_at)}
+                    {formatCutoffDelta(m.scheduled_at, now)}
                   </span>
                   <StatusPill status={m.status} />
                 </div>

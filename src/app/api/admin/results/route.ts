@@ -1,5 +1,7 @@
+import { resultError } from "@/lib/security/access";
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import { applyMatchAdvancementInMemory } from "@/lib/bracket/advancement";
@@ -13,7 +15,7 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (
     !profile ||
     (profile.role !== "super_admin" && profile.role !== "referee")
@@ -21,7 +23,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => null)) as
+  const body = (await readValidatedJson(request, "admin/results")) as
     | {
         matchId: string;
         scoreA: number;
@@ -61,56 +63,17 @@ export async function POST(request: NextRequest) {
       ? match.team_b_id
       : null);
 
+  const invalidResult = resultError(match, scoreA, scoreB, inferredWinner);
+  if (invalidResult) return NextResponse.json({ error: invalidResult }, { status: 400 });
+  if (["completed", "forfeit", "disputed"].includes(match.status)) return NextResponse.json({ error: "Result is locked; use adjudication." }, { status: 409 });
+  if (body.proofImageUrl && !new RegExp(`^/api/uploads/match-proofs/${match.id}/[a-zA-Z0-9_-]+\\.(jpg|png)$`).test(body.proofImageUrl)) return NextResponse.json({ error: "Invalid match proof." }, { status: 400 });
   const now = new Date().toISOString();
 
   if (isSupabaseConfigured()) {
     const db = await getSupabaseDbClient();
     if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-
-    if (body.proofImageUrl) {
-      await db.from("match_proofs").insert({
-        match_id: match.id,
-        uploaded_by: profile.id,
-        image_url: body.proofImageUrl,
-        notes: body.proofNotes?.trim() || null,
-      });
-    }
-
-    if (body.finalize) {
-      const { error } = await db.rpc("advance_match_winner", {
-        p_match_id: match.id,
-        p_winner_id: inferredWinner,
-        p_score_a: scoreA,
-        p_score_b: scoreB,
-        p_map_scores: body.mapScores ?? [],
-        p_status: "completed",
-        p_actor_id: profile.id,
-        p_reason: "Result finalized by official",
-      });
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    } else {
-      const { error } = await db
-        .from("matches")
-        .update({
-          score_a: scoreA,
-          score_b: scoreB,
-          winner_id: inferredWinner,
-          map_scores: body.mapScores ?? [],
-          status: "awaiting_confirmation",
-          updated_at: now,
-        })
-        .eq("id", match.id);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "results.submitted_for_confirmation",
-        entity_type: "match",
-        entity_id: match.id,
-        metadata: { matchCode: match.match_code, scoreA, scoreB },
-      });
-    }
+    const { error } = await db.rpc("submit_match_result", { p_actor_id: profile.id, p_body: { ...body, winnerId: inferredWinner } });
+    if (error) return NextResponse.json({ error: "Result could not be saved; check the current match state and proof upload." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
 
@@ -146,6 +109,8 @@ export async function POST(request: NextRequest) {
       target.winner_id = inferredWinner;
       target.map_scores = body.mapScores ?? [];
       target.status = "awaiting_confirmation";
+      target.team_a_confirmed = false;
+      target.team_b_confirmed = false;
       target.updated_at = now;
 
       draft.auditLog.unshift({

@@ -1,5 +1,6 @@
+import { readValidatedJson } from "@/lib/security/input";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getApiProfile } from "@/lib/auth/session";
 import { getSupabaseDbClient, loadDatabaseState } from "@/lib/data/repository";
 import { mutateLocalStore } from "@/lib/data/store";
 import {
@@ -69,12 +70,12 @@ export async function POST(request: NextRequest) {
   const blocked = requireSupabaseProductionResponse();
   if (blocked) return blocked;
 
-  const profile = await getCurrentProfile();
+  const profile = await getApiProfile();
   if (!profile || profile.role !== "super_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => null)) as TournamentBody | null;
+  const body = (await readValidatedJson(request, "admin/tournaments")) as TournamentBody | null;
   if (!body) {
     return NextResponse.json({ error: "Invalid payload." }, { status: 400 });
   }
@@ -160,7 +161,7 @@ export async function POST(request: NextRequest) {
 
   const method = body.seedingMethod ?? tournament.seeding_method;
   const seeded = sortTeamsBySeeding(approvedTeams, method);
-  const codePrefix = game.slug.toUpperCase().slice(0, 4);
+  const codePrefix = `${game.slug.toUpperCase().slice(0, 4)}-${tournament.id.slice(0, 8)}`;
   const drafts = buildMatchesForFormat(tournament, codePrefix, seeded);
 
   if (body.action === "preview_bracket") {
@@ -187,6 +188,11 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.action === "generate_bracket") {
+    if (store.matches.some((m) => m.tournament_id === body.tournamentId &&
+      (["check_in", "live", "awaiting_confirmation", "disputed", "forfeit"].includes(m.status) ||
+       m.team_a_checked_in_at || m.team_b_checked_in_at || (m.status === "completed" && m.team_a_id && m.team_b_id))))
+      return NextResponse.json({ error: "Bracket replacement is locked after play starts." }, { status: 409 });
+
     const baseTime = tournament.starts_at
       ? new Date(tournament.starts_at).getTime()
       : Date.now() + 24 * 60 * 60 * 1000;
@@ -211,28 +217,11 @@ export async function POST(request: NextRequest) {
     if (isSupabaseConfigured()) {
       const db = await getSupabaseDbClient();
       if (!db) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
-
-      for (let idx = 0; idx < seeded.length; idx++) {
-        await db.from("teams").update({ seed: idx + 1 }).eq("id", seeded[idx].id);
-      }
-      await db.from("matches").delete().eq("tournament_id", tournament.id);
-      const { error } = await db.from("matches").insert(fullMatches);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-
-      await db
-        .from("tournaments")
-        .update({ status: "active", seeding_method: method })
-        .eq("id", tournament.id);
-
-      await db.from("audit_log").insert({
-        actor_id: profile.id,
-        actor_role: profile.role,
-        action: "tournament.bracket_generated",
-        entity_type: "tournament",
-        entity_id: tournament.id,
-        reason: `Generated ${tournament.format} bracket (${fullMatches.length} matches)`,
-        metadata: { seedingMethod: method, teams: seeded.length },
+      const { error } = await db.rpc("replace_tournament_bracket", {
+        p_actor_id: profile.id, p_tournament_id: tournament.id, p_matches: fullMatches, p_method: method,
+        p_seeds: seeded.map((team, idx) => ({ id: team.id, seed: idx + 1 })), p_reason: "Initial bracket generation",
       });
+      if (error) return NextResponse.json({ error: "Bracket replacement failed or play has already started." }, { status: 409 });
     } else {
       mutateLocalStore((draft) => {
         seeded.forEach((st, idx) => {

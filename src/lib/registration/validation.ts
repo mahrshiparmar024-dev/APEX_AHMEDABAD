@@ -93,7 +93,7 @@ export function validateRosterForGame(
     if (!p.full_name.trim()) errors.push(`${label}: Full name is required.`);
     if (!p.ingame_name.trim()) errors.push(`${label}: In-game name is required.`);
     if (!p.ingame_id.trim()) errors.push(`${label}: In-game ID is required.`);
-    if (!/^[+\d\s-]{10,16}$/.test(p.phone.trim())) {
+    if (!/^\+?[\d\s-]+$/.test(p.phone.trim()) || !/^\d{10,15}$/.test(p.phone.replace(/\D/g, ""))) {
       errors.push(`${label}: Valid 10+ digit phone number is required.`);
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) {

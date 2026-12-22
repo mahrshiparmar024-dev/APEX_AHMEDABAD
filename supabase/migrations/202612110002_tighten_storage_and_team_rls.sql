@@ -10,14 +10,14 @@ CREATE POLICY "Read player IDs scoped" ON storage.objects
   FOR SELECT USING (
     bucket_id = 'player-ids'
     AND (
-      (storage.foldername(name))[1] = auth.uid()::text
+      (storage.foldername(storage.objects.name))[1] = auth.uid()::text
       OR is_super_admin()
       OR (
         auth_role() = 'college_coordinator'
         AND auth_college_id() IS NOT NULL
         AND EXISTS (
           SELECT 1 FROM teams t
-          WHERE t.captain_id::text = (storage.foldername(name))[1]
+          WHERE t.captain_id::text = (storage.foldername(storage.objects.name))[1]
             AND t.college_id = auth_college_id()
         )
       )
@@ -35,7 +35,7 @@ CREATE POLICY "Authenticated upload match proofs" ON storage.objects
         SELECT 1 FROM matches m
         LEFT JOIN teams ta ON ta.id = m.team_a_id
         LEFT JOIN teams tb ON tb.id = m.team_b_id
-        WHERE m.id::text = (storage.foldername(name))[1]
+        WHERE m.id::text = (storage.foldername(storage.objects.name))[1]
           AND (
             (auth_role() = 'referee' AND m.referee_id = auth.uid())
             OR ta.captain_id = auth.uid()
